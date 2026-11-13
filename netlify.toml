@@ -1,3 +1,10 @@
 [build]
   publish = "."
   functions = "netlify/functions"
+
+# Kalender-Feed zum Abonnieren (siehe netlify/functions/calendar.js)
+[[redirects]]
+  from = "/cal/:user/:cal/:token/nous.ics"
+  to = "/.netlify/functions/calendar?user=:user&cal=:cal&token=:token"
+  status = 200
+  force = true
