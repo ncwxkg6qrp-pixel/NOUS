@@ -122,7 +122,9 @@ header{background:var(--blue2);padding:0 16px;box-shadow:0 2px 4px rgba(0,0,0,0.
    und blieben damit unbemerkt, während die App Erfolg meldete. */
 .sync-warning{display:none;background:#fff4e5;border:1.5px solid #f0c48a;border-radius:6px;padding:8px 12px;margin:8px auto 0;max-width:800px;font-size:0.76rem;color:#8a5200;font-weight:600}
 .sync-warning.vis{display:block}
-.conflict-banner{display:none;background:#fff0f0;border:1.5px solid #f5c2c2;border-radius:6px;padding:8px 12px;margin:8px 16px 0;max-width:800px;margin-left:auto;margin-right:auto}
+.conflict-banner{display:none;background:#fff0f0;border:1.5px solid #f5c2c2;border-radius:var(--radius);padding:8px 12px;margin:0 0 12px}
+.conflict-link{cursor:pointer}
+.conflict-link:hover{text-decoration:underline}
 .conflict-banner.vis{display:block}
 .conflict-banner-title{font-size:0.75rem;font-weight:700;color:var(--red);margin-bottom:4px;display:flex;align-items:center;justify-content:space-between}
 .conflict-banner-close{background:none;border:none;color:var(--red);cursor:pointer;font-size:1rem;line-height:1;padding:0 2px;font-family:'Nunito',sans-serif}
@@ -188,7 +190,7 @@ header{background:var(--blue2);padding:0 16px;box-shadow:0 2px 4px rgba(0,0,0,0.
 .card-header{padding:11px 13px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .card-left{flex:1;min-width:0;overflow:hidden}
 .card-title-row{display:flex;align-items:center;gap:6px;margin-bottom:3px;flex-wrap:wrap}
-.card-title{font-size:0.92rem;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.card-title{font-size:0.92rem;font-weight:700;color:var(--text);overflow-wrap:anywhere;min-width:0}
 .badge{font-size:0.62rem;border-radius:3px;padding:2px 6px;font-weight:700;flex-shrink:0;letter-spacing:0.02em}
 .multi-badge{background:#ede8f8;color:var(--purple)}
 .ob-gemeinsam{background:var(--blue-soft);color:var(--blue2)}
@@ -282,7 +284,7 @@ header{background:var(--blue2);padding:0 16px;box-shadow:0 2px 4px rgba(0,0,0,0.
 .cal-day-labels{display:grid;grid-template-columns:repeat(7,1fr);border-bottom:1px solid var(--border)}
 .cal-day-label{text-align:center;font-size:0.65rem;color:var(--text3);padding:5px 0;font-weight:700;text-transform:uppercase}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:0;position:relative}
-.cal-cell{min-height:52px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:3px 2px;cursor:pointer;transition:background 0.12s;position:relative;display:flex;flex-direction:column;align-items:center;gap:2px}
+.cal-cell{min-height:max(52px,var(--cell-min,0px));border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:3px 2px;cursor:pointer;transition:background 0.12s;position:relative;display:flex;flex-direction:column;align-items:center;gap:2px}
 .cal-cell:nth-child(7n){border-right:none}
 .cal-cell.empty{background:var(--surface2);cursor:default}
 .cal-cell.other-month{background:var(--surface2)}
@@ -692,12 +694,6 @@ textarea{resize:vertical;min-height:64px}
 .pv-tl-row.tl-declined .pv-tl-body{border-color:var(--border2)}
 
 /* ── RSVP-ERINNERUNG ── */
-.rsvp-banner{display:none;background:#fff8e6;border:1.5px solid #f0d08a;border-radius:6px;padding:8px 12px;margin:8px auto 0;max-width:800px}
-.rsvp-banner.vis{display:block}
-.rsvp-banner-title{font-size:0.75rem;font-weight:700;color:var(--amber);margin-bottom:4px;display:flex;align-items:center;justify-content:space-between}
-.rsvp-banner-item{font-size:0.76rem;color:#6e4600;padding:2px 0;display:flex;align-items:center;gap:6px;cursor:pointer}
-.rsvp-banner-item span{flex:1;min-width:0}
-.rsvp-banner-item.urgent{color:var(--red);font-weight:700}
 
 /* ── AKTUELL: RSVP-Fristen ── */
 .rsvp-list{display:flex;flex-direction:column;gap:7px}
@@ -799,13 +795,58 @@ textarea{resize:vertical;min-height:64px}
 ::-webkit-scrollbar{width:4px}
 ::-webkit-scrollbar-track{background:var(--surface3)}
 ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.hmenu{position:absolute;right:0;top:42px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-md);min-width:200px;z-index:100;overflow:hidden}
+.ham-head{padding:10px 16px;font-size:.74rem;color:var(--text3);border-bottom:1px solid var(--border);background:var(--surface2)}
+.ham-head strong{color:var(--text)}
 .ham-item{padding:11px 16px;font-size:.85rem;font-weight:600;cursor:pointer;transition:background .1s}
+.ham-nav{display:flex;align-items:center;color:var(--text);border-bottom:1px solid var(--border)}
+.ham-nav:hover{background:var(--surface2)}
+.ham-nav.active{color:var(--blue);background:var(--blue-soft)}
+.ham-count{margin-left:auto;font-size:.72rem;font-weight:800;color:var(--text3)}
+.hbtn-caret{font-size:.6rem;opacity:.8}
+.tab-new{margin-left:auto;align-self:center;flex-shrink:0;display:inline-flex;align-items:center;gap:5px;background:var(--blue);color:#fff;border:none;border-radius:8px;padding:6px 12px;font-family:'Nunito',sans-serif;font-size:.78rem;font-weight:800;cursor:pointer;white-space:nowrap}
+.tab-new:hover{background:var(--blue2)}
+.tn-plus{font-size:1rem;line-height:1}
+.tn-long{display:none}
+@media (min-width:600px){.tn-long{display:inline}.tn-short{display:none}}
 .ham-item-new{color:var(--blue);border-bottom:1px solid var(--border)}
 .ham-item-new:hover{background:var(--blue-soft)}
 .ham-item-pw{color:var(--text);border-bottom:1px solid var(--border)}
 .ham-item-pw:hover{background:var(--surface2)}
 .ham-item-out{color:var(--red)}
 .ham-item-out:hover{background:var(--red-soft)}
+
+/* ── Desktop: volle Breite, Detailspalte rechts ─────────────────────── */
+.detail-pane{display:none}
+.dp-head{position:sticky;top:0;z-index:2;background:var(--surface);border-bottom:1px solid var(--border);padding:14px 18px 12px}
+.dp-back{background:none;border:none;color:var(--blue);font-family:'Nunito',sans-serif;font-weight:800;font-size:.8rem;cursor:pointer;padding:0 0 8px}
+.dp-title-row{display:flex;align-items:flex-start;gap:12px}
+.dp-title{flex:1;min-width:0;font-size:1.15rem;font-weight:800;color:var(--text);margin:0;overflow-wrap:anywhere}
+.dp-actions{display:flex;gap:8px;flex-shrink:0}
+.dp-btn{min-height:34px;padding:0 14px;font-size:.8rem;border-radius:8px}
+.dp-auto{font-size:.7rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin-top:4px}
+.dp-body{padding:14px 18px 18px}
+.dp-day{padding:14px 16px}
+.dp-empty{padding:48px 24px;text-align:center;color:var(--text3);font-size:.85rem}
+.dp-empty-icon svg{width:34px;height:34px;stroke:var(--border2);fill:none;stroke-width:1.6;margin-bottom:10px}
+.dp-empty-small{font-size:.8rem;color:var(--text3);padding:6px 0}
+.dp-active.event-card,.dp-active.day-card,.dp-active.activity-item{outline:2px solid var(--blue);outline-offset:-1px}
+.rsvp-item:has(.dp-active){outline:2px solid var(--blue);outline-offset:-1px}
+@media (min-width:1024px){
+  header{padding:0 24px}
+  .header-inner,.tabs,.toolbar,.sync-warning,.bulk-bar{max-width:none}
+  .tabs{padding:0 24px}
+  .toolbar{padding:8px 24px}
+  .sync-warning{margin:8px 24px 0}
+  .main-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,1.1fr);gap:24px;padding:0 24px;align-items:start}
+  .main-wrap[data-tab="calendar"]{grid-template-columns:minmax(0,1fr) 360px}
+  .main-wrap .view{max-width:none;margin:0;padding:16px 0 24px}
+  .detail-pane{display:block;position:sticky;top:60px;margin:16px 0 24px;max-height:calc(100vh - 76px);overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+  #calDayEvents{display:none}
+  .cal-cell{min-height:max(104px,var(--cell-min,0px))}
+  .yc-scroll{height:calc(100vh - 230px);max-height:none}
+  .modal-overlay#previewModal{display:none!important}
+}
 </style>
 </head>
 <body>
@@ -834,15 +875,24 @@ textarea{resize:vertical;min-height:64px}
     <div class="header-inner">
       <div class="logo">Nous <span>Planung</span></div>
       <div class="header-actions">
-        <div id="userChip" class="hbtn" style="cursor:default;opacity:0.85"></div>
+        <!-- Konto: hinter dem Namen -->
         <div style="position:relative">
-          <button class="hbtn" data-action="toggleHamburger" id="hamburgerBtn" style="position:relative">☰<span class="invite-badge" id="inviteBadgeBtn" style="display:none">0</span></button>
-          <div id="hamburgerMenu" style="display:none;position:absolute;right:0;top:38px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-md);min-width:180px;z-index:100;overflow:hidden">
-            <div class="ham-item ham-item-new" data-action="openNewModal">+ Neuer Termin</div>
-            <div class="ham-item ham-item-new" data-action="openExpenseModal" data-feature="kosten">+ Ausgabe</div>
-            <div class="ham-item ham-item-invites" data-action="openInvites">Einladungen<span class="invite-badge-inline" id="inviteBadgeMenu" style="display:none">0</span></div>
-            <div class="ham-item ham-item-pw" data-action="openPwModal">Passwort ändern</div>
-            <div class="ham-item ham-item-out" data-action="signOut">Abmelden</div>
+          <button type="button" id="userChip" class="hbtn" data-action="toggleUserMenu" aria-haspopup="menu" aria-expanded="false"><span id="userChipName"></span><span class="hbtn-caret">▾</span></button>
+          <div id="userMenu" class="hmenu" role="menu" style="display:none">
+            <div class="ham-head">Angemeldet als <strong id="userMenuName"></strong></div>
+            <div class="ham-item ham-item-pw" role="menuitem" data-action="openPwModal">Passwort ändern</div>
+            <div class="ham-item ham-item-out" role="menuitem" data-action="signOut">Abmelden</div>
+          </div>
+        </div>
+        <!-- Weitere Ansichten -->
+        <div style="position:relative">
+          <button type="button" class="hbtn" data-action="toggleHamburger" id="hamburgerBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Weitere Ansichten" style="position:relative">☰<span class="invite-badge" id="inviteBadgeBtn" style="display:none">0</span></button>
+          <div id="hamburgerMenu" class="hmenu" role="menu" style="display:none">
+            <div class="ham-item ham-nav" role="menuitem" data-action="openMenuView" data-tab="todos">To-dos<span class="ham-count" id="todoCountMenu"></span></div>
+            <div class="ham-item ham-nav" role="menuitem" data-action="openMenuView" data-tab="overview">Alle Termine</div>
+            <div class="ham-item ham-nav ham-item-invites" role="menuitem" data-action="openMenuView" data-tab="invites">Einladungen<span class="invite-badge-inline" id="inviteBadgeMenu" style="display:none">0</span></div>
+            <div class="ham-item ham-nav" role="menuitem" data-action="openMenuView" data-tab="kosten" data-feature="kosten">Kosten</div>
+            <div class="ham-item ham-item-new" role="menuitem" data-action="openExpenseModal" data-feature="kosten">+ Ausgabe</div>
           </div>
         </div>
       </div>
@@ -852,9 +902,9 @@ textarea{resize:vertical;min-height:64px}
   <div class="tabs">
     <div class="tab active" data-action="switchTab" data-tab="aktuell">Aktuell</div>
     <div class="tab" data-action="switchTab" data-tab="calendar">Kalender</div>
-    <div class="tab" data-action="switchTab" data-tab="todos">To-dos</div>
-    <div class="tab" data-action="switchTab" data-tab="overview">Alle Termine</div>
-    <div class="tab" data-action="switchTab" data-tab="kosten" data-feature="kosten">Kosten</div>
+    <!-- zeigt die über ☰ geöffnete Ansicht an -->
+    <div class="tab tab-extra active" id="tabExtra" style="display:none"></div>
+    <button type="button" class="tab-new" data-action="openNewModal" title="Neuen Termin anlegen"><span class="tn-plus">+</span><span class="tn-long">Neuer Termin</span><span class="tn-short">Termin</span></button>
   </div>
 
   <div id="filterToolbar" style="display:none">
@@ -885,23 +935,15 @@ textarea{resize:vertical;min-height:64px}
   </div>
   <div class="sync-warning" id="syncWarning">Nicht mit dem Server verbunden — Änderungen sind möglicherweise nicht bei allen sichtbar.</div>
 
-  <div class="conflict-banner" id="conflictBanner">
-    <div class="conflict-banner-title">
-      <span>Terminierungskonflikt</span>
-      <button class="conflict-banner-close" data-action="dismissConflictBanner" title="Ausblenden">✕</button>
-    </div>
-    <div id="conflictList"></div>
-  </div>
-
-  <div class="rsvp-banner" id="rsvpBanner">
-    <div class="rsvp-banner-title">
-      <span>RSVP-Erinnerung</span>
-      <button class="conflict-banner-close" style="color:var(--amber)" data-action="dismissRsvpBanner" title="Bis zur nächsten Erinnerung ausblenden">✕</button>
-    </div>
-    <div id="rsvpBannerList"></div>
-  </div>
 
 
+
+
+
+
+  <!-- Ansichten links, am Desktop rechts die Detailspalte -->
+  <div class="main-wrap" id="mainWrap" data-tab="aktuell">
+  <div class="views">
 
   <!-- TODOS VIEW -->
   <div class="view" id="view-todos">
@@ -910,6 +952,13 @@ textarea{resize:vertical;min-height:64px}
 
   <!-- AKTUELL -->
   <div class="view active" id="view-aktuell">
+    <div class="conflict-banner" id="conflictBanner">
+    <div class="conflict-banner-title">
+      <span>Terminierungskonflikt</span>
+      <button class="conflict-banner-close" data-action="dismissConflictBanner" title="Ausblenden">✕</button>
+    </div>
+    <div id="conflictList"></div>
+  </div>
     <div id="aktuellFeed"></div>
   </div>
 
@@ -952,6 +1001,10 @@ textarea{resize:vertical;min-height:64px}
     </div>
     <div class="cal-day-events" id="calDayEvents"></div>
   </div>
+
+  </div><!-- /views -->
+  <aside class="detail-pane" id="detailPane" aria-label="Termindetails"></aside>
+  </div><!-- /main-wrap -->
 
 
 

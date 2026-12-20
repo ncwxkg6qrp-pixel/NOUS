@@ -603,8 +603,8 @@ function initApp(user){
   document.getElementById('app').classList.add('visible');
   const n=new Date();calY=n.getFullYear();calM=n.getMonth();
   // Chip im Header
-  const chip=document.getElementById('userChip');
-  if(chip) chip.textContent=currentUser==='toja'?'Toja':currentUser==='johann'?'Johann':(user.email||'');
+  const name=currentUser==='toja'?'Toja':currentUser==='johann'?'Johann':(user.email||'');
+  ['userChipName','userMenuName'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=name;});
   activeOwnerFilters=new Set();
   activeStatusFilters=new Set();
   loadActivity();
@@ -668,15 +668,32 @@ async function signOut(){
   // showLockScreen() wird durch onAuthStateChange(SIGNED_OUT) getriggert
 }
 
-function toggleHamburger(e){e.stopPropagation();const m=document.getElementById('hamburgerMenu');m.style.display=m.style.display==='none'?'block':'none';}
-function closeHamburger(){document.getElementById('hamburgerMenu').style.display='none';}
+// Zwei Menüs in der Kopfzeile: ☰ = weitere Ansichten, Name = Konto
+function toggleHeaderMenu(menuId,btnId,e){
+  e.stopPropagation();
+  const m=document.getElementById(menuId);
+  const open=m.style.display==='none';
+  closeHamburger();closeUserMenu();
+  if(open){m.style.display='block';document.getElementById(btnId)?.setAttribute('aria-expanded','true');}
+}
+function toggleHamburger(e){toggleHeaderMenu('hamburgerMenu','hamburgerBtn',e);}
+function toggleUserMenu(e){toggleHeaderMenu('userMenu','userChip',e);}
+function closeHamburger(){
+  const m=document.getElementById('hamburgerMenu');if(m)m.style.display='none';
+  document.getElementById('hamburgerBtn')?.setAttribute('aria-expanded','false');
+}
+function closeUserMenu(){
+  const m=document.getElementById('userMenu');if(m)m.style.display='none';
+  document.getElementById('userChip')?.setAttribute('aria-expanded','false');
+}
+function openMenuView(tab){closeHamburger();switchTab(tab);}
 function toggleCardMenu(evId,e){
   e.stopPropagation();
   document.querySelectorAll('.card-menu.open').forEach(m=>{if(m.id!=='cm_'+evId)m.classList.remove('open');});
   document.getElementById('cm_'+evId)?.classList.toggle('open');
 }
 document.addEventListener('click',()=>{
-  closeHamburger();
+  closeHamburger();closeUserMenu();
   document.querySelectorAll('.card-menu.open').forEach(m=>m.classList.remove('open'));
 });
 
@@ -807,6 +824,7 @@ function renderEverything(){
   try{if(document.getElementById('view-invites').classList.contains('active'))renderInvites();}catch(e){console.warn('[nous] renderInvites fehlgeschlagen',e);}
   if(FEATURE_KOSTEN){try{if(document.getElementById('view-kosten').classList.contains('active'))renderKosten();}catch(e){console.warn('[nous] renderKosten fehlgeschlagen',e);}}
   updateInviteBadge();
+  renderDetailPane();
   hydrateAttachmentImages();
 }
 // Lokal zwischenspeichern und neu zeichnen. Das Schreiben zum Server erfolgt
@@ -981,7 +999,9 @@ function renderTodos(){
 }
 
 const FILTER_TABS=new Set(['overview','todos']);
-const TABS_ORDER=['aktuell','calendar','todos','overview','kosten'].filter(t=>t!=='kosten'||FEATURE_KOSTEN);
+// Feste Tabs; alle übrigen Ansichten öffnen sich über ☰ (MENU_TABS)
+const TABS_ORDER=['aktuell','calendar'];
+const MENU_TABS={todos:'To-dos',overview:'Alle Termine',invites:'Einladungen',kosten:'Kosten'};
 let timeFilter='all';
 let currentTab='aktuell';
 
@@ -991,6 +1011,14 @@ function switchTab(n,el){
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   if(el&&el.classList.contains('tab')) el.classList.add('active');
   else{const te=document.querySelector(`.tab[data-tab="${n}"]`);if(te)te.classList.add('active');}
+  // Über ☰ geöffnete Ansicht als zusätzlichen, aktiven Tab anzeigen
+  const extra=document.getElementById('tabExtra');
+  if(extra){
+    extra.textContent=MENU_TABS[n]||'';
+    extra.style.display=MENU_TABS[n]?'':'none';
+    extra.classList.toggle('active',!!MENU_TABS[n]);
+  }
+  document.querySelectorAll('.ham-nav').forEach(x=>x.classList.toggle('active',x.dataset.tab===n));
   document.getElementById('view-'+n).classList.add('active');
   currentTab=n;
   const toolbar=document.getElementById('filterToolbar');
@@ -1001,7 +1029,9 @@ function switchTab(n,el){
   else if(n==='aktuell') renderAktuell();
   else if(n==='todos') renderTodos();
   else if(n==='kosten') renderKosten();
+  else if(n==='invites') renderInvites();
   else renderAll();
+  renderDetailPane();
 }
 
 // Swipe-Navigation zwischen Tabs (iOS)
@@ -1016,11 +1046,19 @@ function switchTab(n,el){
     const target=e.target;
     if(target.closest('#mapModal,.modal-overlay.open,.cal-grid,.modal-body,.yc-scroll'))return;
     const idx=TABS_ORDER.indexOf(currentTab);
+    if(idx<0) return; // in den ☰-Ansichten kein Wischen
     if(dx<0&&idx<TABS_ORDER.length-1) switchTab(TABS_ORDER[idx+1],null);
     else if(dx>0&&idx>0) switchTab(TABS_ORDER[idx-1],null);
   },{passive:true});
 })();
 
+// Konflikt antippen: Kalender auf diesem Tag öffnen
+function openConflictDay(ds){
+  const d=new Date(ds+'T00:00:00');
+  calY=d.getFullYear();calM=d.getMonth();_ycScrolledYear=null;
+  switchTab('calendar');showCalDay(ds);
+  if(calMode==='year') scrollYearCalTo(ds);
+}
 /// Kalender: Zurück zu Heute
 function calToday(){
   const n=new Date();calY=n.getFullYear();calM=n.getMonth();
@@ -1436,22 +1474,10 @@ function activityLines(a){
   return [d];
 }
 
-// ── RSVP-ERINNERUNGEN ──────────────────────────────────────────────────
-// Vier Stufen: 4 Wochen, 2 Wochen, 1 Tag vorher und am Tag selbst (danach
-// „überfällig"). Jede Stufe erscheint einmal oben als Banner; weggeklickt
-// kommt sie erst mit der nächsten Stufe wieder. Gemerkt wird das je Gerät.
-const RSVP_REM_SK='nous_rsvp_reminders_v1';
-let dismissedRsvpKeys=new Set((()=>{try{return JSON.parse(localStorage.getItem(RSVP_REM_SK)||'[]');}catch(e){return [];}})());
-function saveDismissedRsvp(){try{localStorage.setItem(RSVP_REM_SK,JSON.stringify([...dismissedRsvpKeys].slice(-300)));}catch(e){}}
-function rsvpStage(days){return days<=0?'d0':days<=1?'d1':days<=14?'d14':days<=28?'d28':null;}
-// Offene RSVPs mit Frist innerhalb von 4 Wochen (überfällige eingeschlossen),
-// solange der Termin selbst noch bevorsteht
-function upcomingRsvps(){
-  const today=todayStr();
-  return events.filter(ev=>ev.hasRsvp&&ev.rsvpDeadline&&rsvpOpenPersons(ev).length&&(evLastDate(ev)||'')>=today&&daysUntil(ev.rsvpDeadline)<=28)
-    .map(ev=>({ev,days:daysUntil(ev.rsvpDeadline),open:rsvpOpenPersons(ev)}))
-    .sort((a,b)=>a.days-b.days);
-}
+// ── OFFENE RSVPs ───────────────────────────────────────────────────────
+// Die Erinnerungsstufen (4 Wochen, 2 Wochen, 1 Tag, am Tag selbst) zeigt die
+// RSVP-Liste in Aktuell: Ab 4 Wochen erscheint ein RSVP in der Vorschau, ab
+// 2 Wochen gelb, ab 1 Tag rot, am Tag selbst „heute fällig".
 // Alle offenen RSVPs bevorstehender Termine, aufgeteilt nach Art:
 // „decide" = noch nicht zu- oder abgesagt, „send" = entschieden, aber dem
 // Gastgeber noch nicht geschickt. Nach Frist sortiert, ohne Frist zuletzt.
@@ -1527,38 +1553,6 @@ function rsvpSectionHtml(){
   if(rsvpShowAll) html+=`<button type="button" class="rsvp-toggle" data-action="toggleRsvpAll">Nur die nächsten 4 Wochen</button>`;
   else if(more>0) html+=`<button type="button" class="rsvp-toggle" data-action="toggleRsvpAll">Alle offenen RSVPs (${all.length}) ▾</button>`;
   return html+`</div></div>`;
-}
-function rsvpPendingText(ev,open){
-  const ps=participants(ev);
-  const parts=open.map(p=>{
-    const r=replyOf(ev,p);
-    const what=OPEN_REPLIES.has(r)?'antworten':r==='zugesagt'?'Zusage senden':'Absage senden';
-    return ps.length>1?`${personLabel(p)}: ${what}`:what;
-  });
-  // Gleiche Aufgabe für beide → einmal nennen
-  if(ps.length>1&&open.length===ps.length&&new Set(open.map(p=>replyOf(ev,p))).size===1) return 'Beide: '+parts[0].split(': ')[1];
-  return parts.join(' · ');
-}
-function renderRsvpBanner(){
-  const banner=document.getElementById('rsvpBanner'),list=document.getElementById('rsvpBannerList');
-  if(!banner||!list) return;
-  const items=upcomingRsvps().map(x=>Object.assign(x,{key:`${x.ev.id}|${x.ev.rsvpDeadline}|${rsvpStage(x.days)}`}))
-    .filter(x=>!dismissedRsvpKeys.has(x.key));
-  if(!items.length){banner.classList.remove('vis');list.innerHTML='';return;}
-  banner.classList.add('vis');
-  list.innerHTML=items.map(({ev,days,key,open})=>`
-    <div class="rsvp-banner-item${days<=1?' urgent':''}" data-action="openPreview" data-ev-id="${esc(ev.id)}" data-key="${esc(key)}">
-      <div class="conflict-dot" style="background:${days<=1?'var(--red)':'#e0a400'}"></div>
-      <span><strong>${esc(ev.title)}:</strong> RSVP ${rsvpDueText(days)} (${fmtDShort(ev.rsvpDeadline)}) · ${esc(rsvpPendingText(ev,open))}</span>
-      <button class="conflict-item-dismiss" style="color:var(--amber)" data-action="dismissRsvpItem" data-key="${esc(key)}" title="Bis zur nächsten Erinnerung ausblenden">✕</button>
-    </div>`).join('');
-}
-function dismissRsvpItem(key){
-  dismissedRsvpKeys.add(key);saveDismissedRsvp();renderRsvpBanner();
-}
-function dismissRsvpBanner(){
-  document.querySelectorAll('#rsvpBannerList [data-key]').forEach(el=>{if(el.dataset.key)dismissedRsvpKeys.add(el.dataset.key);});
-  saveDismissedRsvp();renderRsvpBanner();
 }
 
 // ── AKTUELL ────────────────────────────────────────────────────────────
@@ -2106,7 +2100,7 @@ function detectConflicts(){
   listEl.innerHTML=conflicts.map(({date,evs,key})=>`
     <div class="conflict-item" id="conflict-item-${esc(key)}" data-key="${esc(key)}">
       <div class="conflict-dot"></div>
-      <span><strong>${fmtD(date)}:</strong>&nbsp;${evs.map(e=>esc(e.title)).join(' · ')}</span>
+      <span class="conflict-link" data-action="openConflictDay" data-date="${esc(date)}" role="button" tabindex="0" title="Im Kalender ansehen"><strong>${fmtD(date)}:</strong>&nbsp;${evs.map(e=>esc(e.title)).join(' · ')}</span>
       <button class="conflict-item-dismiss" data-action="dismissConflict" data-key="${esc(key)}" title="Ausblenden">✕</button>
     </div>`).join('');
 }
@@ -2291,7 +2285,6 @@ function renderAll(){
   }
   renderTimeline('eventList',list);
   detectConflicts();
-  renderRsvpBanner();
 }
 
 function renderTimeline(cid,list){
@@ -2648,7 +2641,7 @@ function renderCal(){
     // Cell height: bars + holiday row below (14px) when shown, otherwise normal padding
     const barsH=hasBar?26+(maxRow+1)*16:0;
     const minH=showHoliday?Math.max(52,barsH+16):hasBar?barsH+4:0;
-    const extraHeight=minH>52?`min-height:${minH}px`:'';
+    const extraHeight=minH>52?`--cell-min:${minH}px`:'';
     gridHtml+=`<div class="cal-cell${other?' other-month':''}${ds===today?' today':''}${selCalDay===ds?' sel-day':''}${hol?' has-holiday':''}" data-action="showCalDay" data-day="${ds}" style="${extraHeight}">
       <span class="day-num">${parseInt(ds.slice(8))}</span>
       ${singleOnDay.length?`<div class="cal-dots">${dots}</div>`:''}
@@ -2685,9 +2678,32 @@ function ycChipClass(ev,ds){
   if(owner!=='gemeinsam') return 'ow-'+owner;
   return occ.length===1?'ow-'+occ[0]:'ow-gemeinsam';
 }
+// So viele Monatsspalten wie Platz ist (mind. 2, höchstens 12). Am Handy
+// je ≥ 150 px, am Desktop ≥ 120 px, damit auf großen Bildschirmen alle
+// 12 Monate nebeneinander passen.
+function sizeYearCal(){
+  const box=document.getElementById('yearCal');
+  if(!box||!box.clientWidth) return;
+  const dayW=30,w=box.clientWidth,minW=isWide()?120:150;
+  const n=Math.max(2,Math.min(12,Math.floor((w-dayW)/minW)));
+  box.style.setProperty('--ycw',Math.floor((w-dayW)/n)+'px');
+}
+function scrollYearCalTo(ds){
+  const box=document.getElementById('yearCal');
+  if(!box) return;
+  const m=parseInt(ds.slice(5,7),10)-1,d=parseInt(ds.slice(8,10),10);
+  const head=box.querySelector(`.yc-month[data-month="${m}"]`);
+  const dayCol=box.querySelector('.yc-daynum');
+  if(!head||!dayCol) return;
+  // Monat möglichst so, dass er ganz sichtbar ist; Tag mit einer Zeile Luft
+  const maxLeft=box.scrollWidth-box.clientWidth;
+  box.scrollLeft=Math.min(maxLeft,Math.max(0,head.offsetLeft-dayCol.offsetWidth));
+  box.scrollTop=Math.max(0,(d-2)*dayCol.offsetHeight);
+}
 function renderYearCal(){
   const box=document.getElementById('yearCal');
   if(!box) return;
+  sizeYearCal();
   document.getElementById('calLabel').textContent=String(calY);
   const keepLeft=box.scrollLeft,keepTop=box.scrollTop;
   const now=new Date(),today=todayStr();
@@ -2743,27 +2759,96 @@ function renderYearCal(){
   if(_ycScrolledYear!==calY){
     // Beim ersten Öffnen eines Jahres zum aktuellen Monat und Tag springen
     _ycScrolledYear=calY;
-    const m=calY===now.getFullYear()?now.getMonth():0;
-    const head=box.querySelector(`.yc-month[data-month="${m}"]`);
-    const dayCol=box.querySelector('.yc-daynum');
-    box.scrollLeft=head&&dayCol?head.offsetLeft-dayCol.offsetWidth:0;
-    const rowH=dayCol?dayCol.offsetHeight:52;
-    box.scrollTop=calY===now.getFullYear()?Math.max(0,(now.getDate()-2)*rowH):0;
+    scrollYearCalTo(calY===now.getFullYear()?today:`${calY}-01-01`);
   } else {
     box.scrollLeft=keepLeft;box.scrollTop=keepTop;
   }
 }
 
-function showCalDay(ds){
-  selCalDay=ds;renderCal();
+function calDayHtml(ds,forPane){
   const de=filtered().filter(e=>e.multiday?ds>=e.dateFrom&&ds<=e.dateTo:e.date===ds);
-  const c=document.getElementById('calDayEvents');
   const hol=getHolidays(parseInt(ds.slice(0,4)))[ds];
   const holNote=hol?`<div class="cal-day-holiday hol-${hol.states||'nat'}">${esc(hol.name)}${hol.states==='BY'?' <small>(nur Bayern)</small>':hol.states==='HE'?' <small>(nur Hessen)</small>':hol.states==='BYHE'?' <small>(Bayern · Hessen)</small>':''}</div>`:'';
-  if(!de.length){c.innerHTML=hol?`<div class="cal-day-title">${fmtD(ds)}</div>${holNote}`:'';return;}
-  c.innerHTML=`<div class="cal-day-title">${fmtD(ds)}</div>${holNote}`+de.map(e=>renderCard(e)).join('');
+  if(!de.length){
+    if(forPane) return `<div class="cal-day-title">${fmtD(ds)}</div>${holNote}<div class="dp-empty-small">Keine Termine an diesem Tag.</div>`;
+    return hol?`<div class="cal-day-title">${fmtD(ds)}</div>${holNote}`:'';
+  }
+  return `<div class="cal-day-title">${fmtD(ds)}</div>${holNote}`+de.map(e=>renderCard(e)).join('');
+}
+function showCalDay(ds){
+  selCalDay=ds;renderCal();
+  document.getElementById('calDayEvents').innerHTML=calDayHtml(ds,false);
+  paneState.calendar={mode:'day',ds};
+  renderDetailPane();
   hydrateAttachmentImages();
 }
+
+// ── DESKTOP: DETAILSPALTE ──────────────────────────────────────────────
+// Ab 1024 px Breite stehen die Ansichten links und rechts eine Spalte mit den
+// Details zum gewählten Termin (statt eines Overlays). Im Kalender zeigt sie
+// den gewählten Tag; ein Termin daraus öffnet sich mit „Zurück" zum Tag.
+const WIDE_MQ=window.matchMedia('(min-width:1024px)');
+function isWide(){return WIDE_MQ.matches;}
+const paneState={}; // je Ansicht: {mode:'event',id,back} oder {mode:'day',ds}
+function nextUpcomingEvent(){
+  const today=todayStr();
+  return events.filter(e=>(evLastDate(e)||'')>=today&&!fullyDeclined(e))
+    .sort((a,b)=>(evFirstDate(a)||'').localeCompare(evFirstDate(b)||'')||(a.time||'').localeCompare(b.time||''))[0]||null;
+}
+function showEventInPane(id){
+  const prev=paneState[currentTab];
+  let back=null;
+  if(currentTab==='calendar') back=prev&&prev.mode==='day'?prev:(prev&&prev.back)||{mode:'day',ds:selCalDay||todayStr()};
+  paneState[currentTab]={mode:'event',id,back};
+  renderDetailPane();
+  const pane=document.getElementById('detailPane');if(pane)pane.scrollTop=0;
+}
+function paneBack(){
+  const st=paneState[currentTab];
+  if(st&&st.back){paneState[currentTab]=st.back;renderDetailPane();}
+}
+function markActiveEvent(id){
+  document.querySelectorAll('.views [data-ev-id].dp-active').forEach(el=>el.classList.remove('dp-active'));
+  if(!id) return;
+  document.querySelectorAll(`.views [data-action="openPreview"][data-ev-id="${CSS.escape(id)}"]`).forEach(el=>el.classList.add('dp-active'));
+}
+function renderDetailPane(){
+  const pane=document.getElementById('detailPane');
+  if(!pane) return;
+  document.getElementById('mainWrap')?.setAttribute('data-tab',currentTab);
+  if(!isWide()){if(pane.innerHTML)pane.innerHTML='';markActiveEvent(null);return;}
+  let st=paneState[currentTab];
+  if(st&&st.mode==='event'&&!events.some(e=>e.id===st.id)) st=paneState[currentTab]=st.back||null; // gelöscht
+  if(!st&&currentTab==='calendar') st={mode:'day',ds:selCalDay||todayStr()};
+  if(!st){const n=nextUpcomingEvent();if(n) st={mode:'event',id:n.id,back:null,auto:true};}
+  if(!st){
+    pane.innerHTML=`<div class="dp-empty"><div class="dp-empty-icon">${svgIcon('calendar')}</div>Termin auswählen, um die Details hier zu sehen.</div>`;
+    markActiveEvent(null);return;
+  }
+  if(st.mode==='day'){
+    pane.innerHTML=`<div class="dp-day">${calDayHtml(st.ds,true)}</div>`;
+    markActiveEvent(null);hydrateAttachmentImages();return;
+  }
+  const ev=events.find(e=>e.id===st.id);
+  const back=st.back?`<button type="button" class="dp-back" data-action="paneBack">‹ ${esc(fmtD(st.back.ds))}</button>`:'';
+  pane.innerHTML=`<div class="dp-head">
+      ${back}
+      <div class="dp-title-row">
+        <h2 class="dp-title">${esc(ev.title)}</h2>
+        <div class="dp-actions">
+          ${eventHasMapData(ev)?`<button type="button" class="btn-secondary dp-btn" data-action="openEventMap" data-ev-id="${esc(ev.id)}">Karte</button>`:''}
+          <button type="button" class="btn-primary dp-btn" data-action="openModal" data-ev-id="${esc(ev.id)}">Bearbeiten</button>
+        </div>
+      </div>
+      ${st.auto?`<div class="dp-auto">${(evFirstDate(ev)||'')<=todayStr()?'Läuft gerade':'Nächster Termin'}</div>`:''}
+    </div>
+    <div class="dp-body">${previewBodyHtml(ev)}</div>`;
+  markActiveEvent(ev.id);
+  hydrateAttachmentImages();
+}
+WIDE_MQ.addEventListener('change',()=>{renderEverything();});
+let _resizeT=null;
+window.addEventListener('resize',()=>{clearTimeout(_resizeT);_resizeT=setTimeout(()=>{if(currentTab==='calendar'&&calMode==='year')sizeYearCal();},120);});
 
 // ── KOSTEN-ANSICHT ─────────────────────────────────────────────────────
 // 'alle' = sämtliche Positionen, 'seit' = nur die nach der letzten Zahlung
@@ -3008,6 +3093,11 @@ function updateInviteBadge(){
     el.textContent=count;
     el.style.display=count>0?'':'none';
   });
+  // Offene To-dos bevorstehender Termine im ☰-Menü
+  const today=todayStr();
+  const openTodos=events.filter(e=>(evLastDate(e)||'')>=today).reduce((n,e)=>n+allTodos(e).filter(t=>!t.done).length,0);
+  const tc=document.getElementById('todoCountMenu');
+  if(tc) tc.textContent=openTodos?String(openTodos):'';
 }
 
 function renderInvites(){
@@ -3069,16 +3159,7 @@ function renderInvites(){
   feed.innerHTML=html;
 }
 
-function openInvites(){
-  closeHamburger();
-  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
-  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
-  document.getElementById('view-invites').classList.add('active');
-  currentTab='invites';
-  const toolbar=document.getElementById('filterToolbar');
-  if(toolbar) toolbar.style.display='none';
-  renderInvites();
-}
+function openInvites(){closeHamburger();switchTab('invites');}
 
 async function acceptInvite(id){
   if(!syncGuard()) return;
@@ -4752,9 +4833,20 @@ function closeConfirmDialog(){
 }
 
 // PREVIEW
+// Termindetails: am Handy als Overlay, am Desktop in der Detailspalte rechts
 function openPreview(id){
   pvId=id;const ev=events.find(e=>e.id===id);if(!ev)return;
+  if(isWide()){showEventInPane(id);return;}
   document.getElementById('pvTitle').textContent=ev.title;
+  document.getElementById('pvBody').innerHTML=previewBodyHtml(ev);
+  hydrateAttachmentImages();
+  const hasMap=eventHasMapData(ev);
+  const pvMapBtn=document.getElementById('pvMapBtn');
+  if(pvMapBtn){pvMapBtn.style.display=hasMap?'':'none';if(hasMap)pvMapBtn.dataset.evId=id;}
+  document.getElementById('previewModal').classList.add('open');
+}
+function previewBodyHtml(ev){
+  const id=ev.id;
   const ds=ev.multiday?`${fmtD(ev.dateFrom)} – ${fmtD(ev.dateTo)}`:fmtD(ev.date);
   const ts=(!ev.allday&&ev.time)?ev.time+' Uhr':'Ganztägig';
   const ownerColors={'toja':'var(--toja-color)','johann':'var(--johann-color)','beide':'var(--purple)'};
@@ -4912,12 +5004,7 @@ function openPreview(id){
       ).join('')+`</div></div>`;
   }
 
-  document.getElementById('pvBody').innerHTML=html;
-  hydrateAttachmentImages();
-  const hasMap=eventHasMapData(ev);
-  const pvMapBtn=document.getElementById('pvMapBtn');
-  if(pvMapBtn){pvMapBtn.style.display=hasMap?'':'none';if(hasMap)pvMapBtn.dataset.evId=id;}
-  document.getElementById('previewModal').classList.add('open');
+  return html;
 }
 function editFromPv(){closeModal('previewModal');openModal(pvId);}
 function openEventMapFromPv(id){closeModal('previewModal');openEventMap(id||pvId);}
@@ -4966,9 +5053,11 @@ document.addEventListener('click', e=>{
     // Auth / header
     case 'signIn': signIn(); break;
     case 'toggleHamburger': toggleHamburger(e); break;
+    case 'toggleUserMenu': toggleUserMenu(e); break;
+    case 'openMenuView': openMenuView(t.dataset.tab); break;
     case 'openNewModal': openModal();closeHamburger(); break;
     case 'openInvites': openInvites(); break;
-    case 'openPwModal': openPwModal(false);closeHamburger(); break;
+    case 'openPwModal': openPwModal(false);closeUserMenu(); break;
     case 'forgotPassword': forgotPassword(); break;
     case 'signOut': signOut(); break;
     // Tabs
@@ -5006,9 +5095,9 @@ document.addEventListener('click', e=>{
     case 'rsvpAnswer': case 'rsvpScope': rsvpDialogAction(a,t); break;
     case 'rsvpCancel': closeRsvpDialog(false); break;
     case 'rsvpConfirm': rsvpConfirm(); break;
-    case 'dismissRsvpBanner': dismissRsvpBanner(); break;
-    case 'dismissRsvpItem': e.stopPropagation(); dismissRsvpItem(t.dataset.key); break;
     case 'toggleRsvpAll': toggleRsvpAll(); break;
+    case 'openConflictDay': openConflictDay(t.dataset.date); break;
+    case 'paneBack': paneBack(); break;
     case 'markRsvpSent': setRsvpSent(t.dataset.evId,(t.dataset.persons||'').split(',').filter(Boolean),true); break;
     case 'quickRsvp': quickRsvp(t.dataset.evId,(t.dataset.persons||'').split(',').filter(Boolean),t.dataset.val); break;
     case 'setCalMode': setCalMode(t.dataset.mode); break;
