@@ -137,6 +137,8 @@ header{background:var(--blue2);padding:0 16px;box-shadow:0 2px 4px rgba(0,0,0,0.
 .fc-zugesagt.active{border-color:#8a6d00;background:var(--gelb-soft);color:var(--gelb)}
 .fc-teilweise.active{border-color:#8a6d00;background:var(--gelb-soft);color:var(--gelb)}
 .fc-final.active{border-color:#0a6a0a;background:var(--green-soft);color:var(--green)}
+.fc-ausstehend.active{border-color:#c42b1c;background:var(--red-soft);color:var(--red)}
+.fc-abgesagt.active{border-color:var(--text3);background:var(--surface3);color:var(--text2)}
 .toolbar-sep{width:1px;height:20px;background:var(--border);flex-shrink:0}
 
 /* BULK */
@@ -180,6 +182,8 @@ header{background:var(--blue2);padding:0 16px;box-shadow:0 2px 4px rgba(0,0,0,0.
 .event-card.s-zugesagt{border-left:5px solid #c9a600;background:linear-gradient(to right,rgba(201,166,0,0.05) 0%,#fff 40px)}
 .event-card.s-teilweise{border-left:5px solid #c9a600;background:linear-gradient(to right,rgba(201,166,0,0.05) 0%,#fff 40px)}
 .event-card.s-final{border-left:5px solid var(--green);background:linear-gradient(to right,rgba(16,124,16,0.05) 0%,#fff 40px)}
+.event-card.s-abgesagt{border-left:5px solid var(--border2);background:var(--surface2);opacity:0.72}
+.event-card.s-abgesagt .card-title{text-decoration:line-through;color:var(--text2)}
 
 .card-header{padding:11px 13px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .card-left{flex:1;min-width:0;overflow:hidden}
@@ -221,6 +225,9 @@ header{background:var(--blue2);padding:0 16px;box-shadow:0 2px 4px rgba(0,0,0,0.
 .sb-zugesagt{background:var(--gelb-soft);color:var(--gelb)}
 .sb-teilweise{background:var(--gelb-soft);color:var(--gelb)}
 .sb-final{background:var(--green-soft);color:var(--green)}
+.sb-ausstehend{background:var(--red-soft);color:var(--red)}
+.sb-abgesagt{background:var(--surface3);color:var(--text3);text-decoration:line-through}
+.sb-offen{background:var(--surface3);color:var(--text2)}
 .card-actions{display:flex;gap:3px}
 .card-btn{width:36px;height:36px;border-radius:8px;background:transparent;border:1px solid transparent;color:var(--text3);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:0.9rem;transition:all 0.15s}
 .card-btn:hover{background:var(--surface3);border-color:var(--border);color:var(--text)}
@@ -621,6 +628,141 @@ textarea{resize:vertical;min-height:64px}
 .activity-empty{text-align:center;padding:40px 20px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}
 .activity-empty-icon{font-size:2rem;opacity:0.25;margin-bottom:8px}
 .activity-empty-text{font-size:0.85rem;color:var(--text3)}
+
+/* ── ÄNDERUNGSPROTOKOLL: Symbol je Änderung ── */
+.activity-icon svg{width:16px;height:16px}
+.ai-transport{background:#e3f0fc;color:#0f5a9e}
+.ai-status{background:var(--purple-soft);color:var(--purple)}
+.ai-date{background:var(--amber-soft);color:var(--amber)}
+.ai-place{background:#e6f4ea;color:#1e6b34}
+.ai-sub{background:#eaf2ff;color:var(--blue2)}
+.ai-accom{background:#f1ebfa;color:#6a4a9c}
+.ai-dress{background:#fdeef4;color:#a3245a}
+.ai-misc{background:var(--surface3);color:var(--text2)}
+.act-lines{display:flex;flex-direction:column;gap:2px;margin-top:1px}
+.act-line{display:flex;align-items:flex-start;gap:6px;font-size:0.76rem;color:var(--text2);line-height:1.4}
+.act-line svg{width:13px;height:13px;flex-shrink:0;margin-top:2px;opacity:0.8}
+.act-more{font-size:0.72rem;color:var(--text3);padding-left:19px}
+
+/* ── STATUS IM FORMULAR ── */
+.seg{display:inline-flex;border:1.5px solid var(--border);border-radius:9px;overflow:hidden;align-self:flex-start}
+.seg-btn{border:none;background:#fff;padding:7px 18px;font-family:'Nunito',sans-serif;font-size:0.8rem;font-weight:700;color:var(--text2);cursor:pointer}
+.seg-btn+.seg-btn{border-left:1.5px solid var(--border)}
+.seg-btn.active{background:var(--blue);color:#fff}
+.seg.seg-missing{border-color:var(--red)}
+.status-row{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
+.status-row+.status-row{margin-top:8px}
+.status-row-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;min-height:22px}
+.status-row-name{font-size:0.72rem;font-weight:800;text-transform:uppercase;letter-spacing:0.07em}
+.status-copy{font-size:0.7rem;padding:0 9px;min-height:26px;border-radius:7px}
+.form-hint{font-size:0.7rem;color:var(--text3);margin-top:-6px}
+.sub-rsvp{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.sub-rsvp-label{font-size:0.68rem;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:0.07em}
+.sub-rsvp-chip{border:1.5px solid var(--green);background:var(--green-soft);color:var(--green);border-radius:100px;padding:3px 10px;font-family:'Nunito',sans-serif;font-size:0.72rem;font-weight:700;cursor:pointer}
+.sub-rsvp-chip.declined{border-color:var(--border2);background:var(--surface3);color:var(--text3);text-decoration:line-through}
+.subevent-item.sub-declined-all{opacity:0.6}
+
+/* ── RSVP-DIALOG ── */
+.rsvp-q{font-size:0.86rem;font-weight:700;color:var(--text);margin-bottom:7px}
+.rsvp-sub{font-size:0.76rem;color:var(--text2);margin-top:-2px;margin-bottom:8px}
+.rsvp-choice{display:flex;gap:8px;flex-wrap:wrap}
+.rsvp-choice .seg-btn{border:1.5px solid var(--border);border-radius:9px}
+.rsvp-choice .seg-btn+.seg-btn{border-left:1.5px solid var(--border)}
+.rsvp-choice .seg-btn.active{border-color:var(--blue)}
+.rsvp-subs{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.rsvp-subs-head,.rsvp-sub-row{display:grid;align-items:center;gap:8px;padding:7px 10px}
+.rsvp-subs-head{background:var(--surface2);font-size:0.66rem;font-weight:800;color:var(--text3);text-transform:uppercase;letter-spacing:0.07em}
+.rsvp-sub-row{border-top:1px solid var(--border);font-size:0.8rem}
+.rsvp-sub-row .rsvp-sub-title{font-weight:700;color:var(--text)}
+.rsvp-sub-row .rsvp-sub-meta{font-size:0.7rem;color:var(--text3)}
+.rsvp-sub-row input[type=checkbox]{width:20px;height:20px;accent-color:var(--blue);justify-self:center}
+.rsvp-note{font-size:0.74rem;color:var(--text2);background:var(--amber-soft);border-radius:7px;padding:7px 9px}
+
+/* ── KARTE: RSVP, Dresscode, Absagen ── */
+.card-rsvp{font-size:0.7rem;font-weight:700;margin-top:3px;display:flex;align-items:center;gap:4px}
+.rsvp-soon{color:var(--amber)}
+.rsvp-urgent{color:var(--red)}
+.rsvp-calm{color:var(--text2)}
+.sub-row.sub-declined{color:var(--text3);text-decoration:line-through}
+.sub-row.sub-declined .sub-dot{background:var(--border2)}
+.dress-tag{display:inline-flex;align-items:center;gap:3px;font-size:0.68rem;font-weight:700;color:#a3245a;background:#fdeef4;border-radius:4px;padding:0 5px;margin-left:4px;white-space:nowrap;text-decoration:none}
+.status-person-line{font-size:0.62rem;font-weight:700;color:var(--text2);white-space:nowrap}
+.status-person-line.declined{color:var(--text3);text-decoration:line-through}
+.pv-tl-row.tl-declined .pv-tl-title{text-decoration:line-through;color:var(--text3)}
+.pv-tl-row.tl-declined .pv-tl-body{border-color:var(--border2)}
+
+/* ── RSVP-ERINNERUNG ── */
+.rsvp-banner{display:none;background:#fff8e6;border:1.5px solid #f0d08a;border-radius:6px;padding:8px 12px;margin:8px auto 0;max-width:800px}
+.rsvp-banner.vis{display:block}
+.rsvp-banner-title{font-size:0.75rem;font-weight:700;color:var(--amber);margin-bottom:4px;display:flex;align-items:center;justify-content:space-between}
+.rsvp-banner-item{font-size:0.76rem;color:#6e4600;padding:2px 0;display:flex;align-items:center;gap:6px;cursor:pointer}
+.rsvp-banner-item span{flex:1;min-width:0}
+.rsvp-banner-item.urgent{color:var(--red);font-weight:700}
+
+/* ── AKTUELL: RSVP-Fristen ── */
+.rsvp-list{display:flex;flex-direction:column;gap:7px}
+.rsvp-item{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;cursor:pointer;border-left:4px solid var(--border2)}
+.rsvp-item.rsvp-calm{border-left-color:var(--blue3)}
+.rsvp-item.rsvp-soon{border-left-color:#e0a400}
+.rsvp-item.rsvp-urgent{border-left-color:var(--red)}
+.rsvp-item-body{flex:1;min-width:0}
+.rsvp-item-title{font-size:0.86rem;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rsvp-item-meta{font-size:0.72rem;color:var(--text2);margin-top:1px}
+.rsvp-item-due{font-size:0.74rem;font-weight:800;flex-shrink:0;text-align:right}
+
+/* ── HEUTE: Tageskarte ── */
+.day-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;cursor:pointer;border-left:4px solid var(--green)}
+.day-card-head{padding:10px 12px 6px;display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.day-card-title{font-size:0.92rem;font-weight:800;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.day-card-sub{font-size:0.7rem;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:0.07em;white-space:nowrap}
+.day-card-row{display:flex;align-items:flex-start;gap:10px;padding:8px 12px;border-top:1px solid var(--border)}
+.day-card-icon{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.day-card-icon svg{width:15px;height:15px}
+.day-card-body{flex:1;min-width:0}
+.day-card-label{font-size:0.64rem;font-weight:800;text-transform:uppercase;letter-spacing:0.07em;color:var(--text3)}
+.day-card-main{font-size:0.86rem;font-weight:700;color:var(--text);line-height:1.35}
+.day-card-meta{font-size:0.74rem;color:var(--text2);margin-top:1px;line-height:1.35}
+.day-card-dress{display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:0.74rem;font-weight:800;color:#a3245a;background:#fdeef4;border-radius:6px;padding:2px 8px}
+.day-card-dress svg{width:13px;height:13px}
+.day-card-time{font-size:0.8rem;font-weight:800;color:var(--text2);flex-shrink:0;white-space:nowrap}
+.day-card-later{font-size:0.72rem;color:var(--text3);margin-top:3px}
+.heute-subhead{font-size:0.66rem;font-weight:800;color:var(--text3);text-transform:uppercase;letter-spacing:0.08em;margin:10px 2px 6px}
+
+/* ── KALENDER: Umschalter + Jahresansicht ── */
+.cal-mode{display:inline-flex;border:1.5px solid var(--border);border-radius:8px;overflow:hidden}
+.cal-mode-btn{border:none;background:#fff;padding:4px 11px;font-family:'Nunito',sans-serif;font-size:0.72rem;font-weight:700;color:var(--text2);cursor:pointer}
+.cal-mode-btn+.cal-mode-btn{border-left:1.5px solid var(--border)}
+.cal-mode-btn.active{background:var(--blue);color:#fff}
+.cal-nav-center{display:flex;flex-direction:column;align-items:center;gap:5px}
+.yc-scroll{--ycd:30px;--ycw:max(150px,calc((min(100vw,800px) - 32px - var(--ycd)) / 2));--ych:52px;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:auto;
+  height:calc(var(--ych) * 10.6 + 34px);max-height:calc(100dvh - 190px);min-height:300px;
+  scroll-snap-type:x mandatory;scroll-padding-left:var(--ycd);overscroll-behavior:contain;-webkit-overflow-scrolling:touch;margin-bottom:8px}
+@media (min-width:700px){.yc-scroll{--ycw:calc((min(100vw,800px) - 32px - var(--ycd)) / 4)}}
+.yc-grid{display:grid;grid-template-columns:var(--ycd) repeat(12,var(--ycw));width:max-content;position:relative}
+.yc-corner,.yc-month{position:sticky;top:0;z-index:3;background:var(--surface);height:34px;display:flex;align-items:center;border-bottom:1.5px solid var(--border)}
+.yc-corner{left:0;z-index:4}
+.yc-month{justify-content:center;font-size:0.8rem;font-weight:800;color:var(--text);scroll-snap-align:start;border-left:1px solid var(--border)}
+.yc-month.cur{color:var(--blue)}
+.yc-daynum{position:sticky;left:0;z-index:2;background:var(--surface2);height:var(--ych);display:flex;align-items:flex-start;justify-content:center;padding-top:5px;font-size:0.72rem;font-weight:800;color:var(--text2);border-bottom:1px solid var(--border);border-right:1.5px solid var(--border)}
+.yc-cell{height:var(--ych);border-left:1px solid var(--border);border-bottom:1px solid var(--border);padding:3px 4px 2px;display:flex;flex-direction:column;gap:2px;overflow:hidden;cursor:pointer;position:relative;min-width:0}
+.yc-cell.we{background:#f4f5f8}
+.yc-cell.hol{background:rgba(180,150,80,0.10)}
+.yc-cell.today{box-shadow:inset 0 0 0 2px var(--blue)}
+.yc-cell.sel{background:var(--blue-soft)}
+.yc-cell.none{background:repeating-linear-gradient(135deg,var(--surface2) 0 6px,var(--surface3) 6px 12px);cursor:default}
+.yc-cell-head{display:flex;align-items:center;gap:4px;font-size:0.6rem;font-weight:700;color:var(--text3);line-height:1.1;min-width:0}
+.yc-wd{width:16px;flex-shrink:0}
+.yc-cell.we .yc-wd{color:var(--text2)}
+.yc-kw{margin-left:auto;font-size:0.56rem;font-weight:800;color:var(--blue2);background:var(--blue-soft);border-radius:3px;padding:0 3px;flex-shrink:0}
+.yc-hol{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8a6d00}
+.yc-chip{font-size:0.62rem;font-weight:700;color:#fff;border-radius:3px;padding:0 4px;line-height:15px;height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+.yc-chip.cont{border-radius:0;opacity:0.82}
+.yc-chip.ow-toja{background:var(--toja-color)}
+.yc-chip.ow-johann{background:var(--johann-color)}
+.yc-chip.ow-gemeinsam{background:var(--green)}
+.yc-chip.absent{background:var(--border2);color:var(--text3);text-decoration:line-through}
+.yc-more{font-size:0.56rem;font-weight:700;color:var(--text3);line-height:1}
 .addr-wrap{position:relative}
 .addr-dropdown{position:absolute;top:100%;left:0;right:0;background:#fff;border:1.5px solid var(--blue);border-top:none;border-radius:0 0 6px 6px;z-index:1000;max-height:180px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,0.18);display:none;-webkit-overflow-scrolling:touch}
 .addr-dropdown.open{display:block}
@@ -711,11 +853,12 @@ textarea{resize:vertical;min-height:64px}
     <div class="filter-row">
       <span class="filter-group-label">Status</span>
       <div class="filter-chip active" data-filter="status:all" data-action="toggleFilter">Alle</div>
-      <div class="filter-chip fc-blocker" data-filter="status:blocker" data-action="toggleFilter">Blocker</div>
-      <div class="filter-chip fc-save" data-filter="status:save" data-action="toggleFilter">Save the Date</div>
-      <div class="filter-chip fc-zugesagt" data-filter="status:zugesagt" data-action="toggleFilter">Zugesagt</div>
-      <div class="filter-chip fc-teilweise" data-filter="status:teilweise" data-action="toggleFilter">Teilweise gebucht</div>
-      <div class="filter-chip fc-final" data-filter="status:final" data-action="toggleFilter">Final</div>
+      <div class="filter-chip fc-blocker" data-filter="status:r-blocker" data-action="toggleFilter">Blocker</div>
+      <div class="filter-chip fc-ausstehend" data-filter="status:r-ausstehend" data-action="toggleFilter">Ausstehend</div>
+      <div class="filter-chip fc-zugesagt" data-filter="status:r-zugesagt" data-action="toggleFilter">Zugesagt</div>
+      <div class="filter-chip fc-abgesagt" data-filter="status:r-abgesagt" data-action="toggleFilter">Abgesagt</div>
+      <div class="filter-chip fc-teilweise" data-filter="status:b-teilweise" data-action="toggleFilter">Teilweise gebucht</div>
+      <div class="filter-chip fc-final" data-filter="status:b-final" data-action="toggleFilter">Final</div>
     </div>
     <div class="filter-row">
       <span class="filter-group-label">Wer</span>
@@ -733,6 +876,14 @@ textarea{resize:vertical;min-height:64px}
       <button class="conflict-banner-close" data-action="dismissConflictBanner" title="Ausblenden">✕</button>
     </div>
     <div id="conflictList"></div>
+  </div>
+
+  <div class="rsvp-banner" id="rsvpBanner">
+    <div class="rsvp-banner-title">
+      <span>RSVP-Erinnerung</span>
+      <button class="conflict-banner-close" style="color:var(--amber)" data-action="dismissRsvpBanner" title="Bis zur nächsten Erinnerung ausblenden">✕</button>
+    </div>
+    <div id="rsvpBannerList"></div>
   </div>
 
 
@@ -767,10 +918,17 @@ textarea{resize:vertical;min-height:64px}
   <div class="view" id="view-calendar">
     <div class="cal-nav">
       <div class="nav-btn" data-action="calPrev">‹</div>
-      <h3 id="calLabel"></h3>
+      <div class="cal-nav-center">
+        <h3 id="calLabel"></h3>
+        <div class="cal-mode">
+          <button type="button" class="cal-mode-btn" data-action="setCalMode" data-mode="month">Monat</button>
+          <button type="button" class="cal-mode-btn" data-action="setCalMode" data-mode="year">Jahr</button>
+        </div>
+      </div>
       <div class="nav-btn" data-action="calNext">›</div>
     </div>
-    <div class="cal-wrapper">
+    <div class="yc-scroll" id="yearCal" style="display:none"></div>
+    <div class="cal-wrapper" id="monthCal">
       <div class="cal-day-labels" id="calDayLabels"></div>
       <div class="cal-grid" id="calGrid"></div>
     </div>
@@ -897,39 +1055,67 @@ textarea{resize:vertical;min-height:64px}
         </div>
       </div>
 
-      <div id="singleStatusGroup"><div class="form-group"><label>Status *</label>
-        <select id="f_status">
-          <option value="blocker">Blocker</option>
-          <option value="save">Save the Date</option>
-          <option value="zugesagt">Zugesagt</option>
-          <option value="teilweise">Teilweise gebucht</option>
-          <option value="final">Final</option>
-        </select>
-      </div></div>
-      <div id="perPersonStatusSection" style="display:none">
-        <div style="display:flex;align-items:flex-end;gap:6px;margin-bottom:10px">
-          <div class="form-group" style="flex:1;margin-bottom:0"><label style="color:var(--toja-color)">Status Toja</label>
-            <select id="f_statusToja">
-              <option value="blocker">Blocker</option>
-              <option value="save">Save the Date</option>
-              <option value="zugesagt">Zugesagt</option>
-              <option value="teilweise">Teilweise gebucht</option>
-              <option value="final">Final</option>
-            </select>
-          </div>
-          <button type="button" class="btn-secondary" data-action="copyStatusToOther" data-source="toja" style="font-size:0.72rem;padding:0 10px;min-height:36px;border-radius:8px;flex-shrink:0;white-space:nowrap" title="Auch für Johann übernehmen">→ J</button>
+      <!-- RSVP: wird beim Anlegen ausdrücklich abgefragt -->
+      <div class="form-group" id="rsvpGroup">
+        <label>Rückmeldung an Gastgeber (RSVP)? *</label>
+        <div class="seg" id="f_rsvp_seg">
+          <button type="button" class="seg-btn" data-action="setRsvp" data-val="1">Ja</button>
+          <button type="button" class="seg-btn" data-action="setRsvp" data-val="0">Nein</button>
         </div>
-        <div style="display:flex;align-items:flex-end;gap:6px">
-          <div class="form-group" style="flex:1;margin-bottom:0"><label style="color:var(--johann-color)">Status Johann</label>
-            <select id="f_statusJohann">
-              <option value="blocker">Blocker</option>
-              <option value="save">Save the Date</option>
-              <option value="zugesagt">Zugesagt</option>
-              <option value="teilweise">Teilweise gebucht</option>
-              <option value="final">Final</option>
-            </select>
+        <input type="hidden" id="f_hasRsvp" value="">
+      </div>
+      <div class="form-group" id="rsvpDeadlineGroup" style="display:none">
+        <label>RSVP-Deadline</label>
+        <input type="date" id="f_rsvpDeadline">
+      </div>
+
+      <!-- Status je Person: Rückmeldung gegenüber dem Gastgeber + interner Buchungsstand -->
+      <div id="statusRows">
+        <div class="status-row" id="statusRow_toja">
+          <div class="status-row-head">
+            <span class="status-row-name" style="color:var(--toja-color)">Toja</span>
+            <button type="button" class="btn-secondary status-copy" data-action="copyStatusToOther" data-source="toja" title="Auch für Johann übernehmen">→ Johann</button>
           </div>
-          <button type="button" class="btn-secondary" data-action="copyStatusToOther" data-source="johann" style="font-size:0.72rem;padding:0 10px;min-height:36px;border-radius:8px;flex-shrink:0;white-space:nowrap" title="Auch für Toja übernehmen">→ T</button>
+          <div class="form-row">
+            <div class="form-group"><label>Rückmeldung</label>
+              <select id="f_reply_toja" class="f-reply" data-person="toja" data-action="replyChanged">
+                <option value="blocker">Blocker</option>
+                <option value="ausstehend">Ausstehend</option>
+                <option value="zugesagt">Zugesagt</option>
+                <option value="abgesagt">Abgesagt</option>
+              </select>
+            </div>
+            <div class="form-group"><label>Buchung</label>
+              <select id="f_booking_toja" class="f-booking">
+                <option value="offen">Offen</option>
+                <option value="teilweise">Teilweise gebucht</option>
+                <option value="final">Final</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="status-row" id="statusRow_johann">
+          <div class="status-row-head">
+            <span class="status-row-name" style="color:var(--johann-color)">Johann</span>
+            <button type="button" class="btn-secondary status-copy" data-action="copyStatusToOther" data-source="johann" title="Auch für Toja übernehmen">→ Toja</button>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Rückmeldung</label>
+              <select id="f_reply_johann" class="f-reply" data-person="johann" data-action="replyChanged">
+                <option value="blocker">Blocker</option>
+                <option value="ausstehend">Ausstehend</option>
+                <option value="zugesagt">Zugesagt</option>
+                <option value="abgesagt">Abgesagt</option>
+              </select>
+            </div>
+            <div class="form-group"><label>Buchung</label>
+              <select id="f_booking_johann" class="f-booking">
+                <option value="offen">Offen</option>
+                <option value="teilweise">Teilweise gebucht</option>
+                <option value="final">Final</option>
+              </select>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -964,9 +1150,12 @@ textarea{resize:vertical;min-height:64px}
         </div>
       </div>
       <div id="singleDate">
-        <div class="form-row">
-          <div class="form-group" id="timeGroup"><label>Uhrzeit</label><input type="time" id="f_time"></div>
-          <div class="form-group" style="justify-content:flex-end;padding-top:22px">
+        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end">
+          <div id="timeGroup" style="display:contents">
+            <div class="form-group"><label>Beginn</label><input type="time" id="f_time"></div>
+            <div class="form-group"><label>Ende</label><input type="time" id="f_timeEnd"></div>
+          </div>
+          <div class="form-group" style="justify-content:flex-end;padding-bottom:8px">
             <div class="toggle-row">
               <label class="toggle"><input type="checkbox" id="f_allday"><span class="toggle-slider"></span></label>
               <span class="toggle-label">Ganztägig</span>
@@ -983,6 +1172,23 @@ textarea{resize:vertical;min-height:64px}
           <div class="addr-dropdown" id="f_location_dd"></div>
         </div>
       </div>
+      <div class="form-group"><label>Dresscode</label>
+        <input type="text" id="f_dresscode" list="dresscodeList" placeholder="z.B. Black Tie, Smart Casual" autocomplete="off">
+      </div>
+      <div class="form-hint">Gilt für alle Sub-Events, sofern dort kein eigener Dresscode steht.</div>
+      <datalist id="dresscodeList">
+        <option value="White Tie"></option>
+        <option value="Black Tie"></option>
+        <option value="Black Tie optional"></option>
+        <option value="Cocktail"></option>
+        <option value="Festlich"></option>
+        <option value="Business"></option>
+        <option value="Business Casual"></option>
+        <option value="Smart Casual"></option>
+        <option value="Casual"></option>
+        <option value="Tracht"></option>
+        <option value="Sommerlich / Beach"></option>
+      </datalist>
       <div class="form-group"><label>Notizen</label><div id="f_notes_editor" style="background:#fff;border-radius:4px;font-family:'Nunito',sans-serif;font-size:0.87rem"></div></div>
 
       <!-- TODOS -->
@@ -1107,6 +1313,21 @@ textarea{resize:vertical;min-height:64px}
       <button id="btnDeleteEvent" class="btn-danger" data-action="delEvent" style="display:none;margin-right:auto">Löschen</button>
       <button class="btn-secondary" data-action="closeModal" data-modal="eventModal">Abbrechen</button>
       <button class="btn-primary" data-action="saveEvent">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- RSVP-DIALOG: erscheint beim Speichern, wenn eine Rückmeldung gegeben wurde -->
+<div class="modal-overlay" id="rsvpModal">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-header">
+      <div class="modal-title">Rückmeldung an Gastgeber</div>
+      <div class="modal-close" data-action="rsvpCancel">✕</div>
+    </div>
+    <div class="modal-body" id="rsvpBody"></div>
+    <div class="modal-footer">
+      <button class="btn-secondary" data-action="rsvpCancel">Zurück</button>
+      <button class="btn-primary" data-action="rsvpConfirm" id="rsvpConfirmBtn">Speichern</button>
     </div>
   </div>
 </div>
