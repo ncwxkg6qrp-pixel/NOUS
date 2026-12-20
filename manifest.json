@@ -4,7 +4,7 @@
   "description": "Gemeinsame Reise- und Eventplanung",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "theme_color": "#115ea3",
   "background_color": "#115ea3",
   "icons": [

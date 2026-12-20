@@ -768,12 +768,28 @@ textarea{resize:vertical;min-height:64px}
 .yc-kw{margin-left:auto;font-size:0.56rem;font-weight:800;color:var(--blue2);background:var(--blue-soft);border-radius:3px;padding:0 3px;flex-shrink:0}
 .yc-hol{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8a6d00}
 .yc-chip{font-size:0.62rem;font-weight:700;color:#fff;border-radius:3px;padding:0 4px;line-height:15px;height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
-.yc-chip.cont{border-radius:0;opacity:0.82}
+.yc-bar{position:absolute;top:0;bottom:0;width:5px;z-index:1}
+.yc-bar.first{top:3px;border-radius:3px 3px 0 0}
+.yc-bar.last{bottom:3px;border-radius:0 0 3px 3px}
+.yc-bar.first.last{border-radius:3px}
+.yc-bar.ow-toja{background:var(--toja-color)}
+.yc-bar.ow-johann{background:var(--johann-color)}
+.yc-bar.ow-gemeinsam{background:var(--green)}
+.yc-bar.absent{background:var(--border2)}
+.yc-title{font-size:0.62rem;font-weight:800;line-height:14px;height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;color:var(--text)}
+.yc-title.ow-toja{color:var(--toja-color)}
+.yc-title.ow-johann{color:var(--johann-color)}
+.yc-title.ow-gemeinsam{color:#0b6b0b}
+.yc-title.absent{color:var(--text3);text-decoration:line-through}
+.yc-line{font-size:0.6rem;line-height:13px;height:13px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+.yc-line b{color:var(--text);font-weight:800}
+.yc-line.off,.yc-line.off b{color:var(--text3);text-decoration:line-through;font-weight:600}
 .yc-chip.ow-toja{background:var(--toja-color)}
 .yc-chip.ow-johann{background:var(--johann-color)}
 .yc-chip.ow-gemeinsam{background:var(--green)}
 .yc-chip.absent{background:var(--border2);color:var(--text3);text-decoration:line-through}
-.yc-more{font-size:0.56rem;font-weight:700;color:var(--text3);line-height:1}
+.yc-more{margin-left:auto;font-size:0.56rem;font-weight:800;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:3px;padding:0 3px;flex-shrink:0;line-height:11px}
+.yc-more+.yc-kw{margin-left:0}
 .addr-wrap{position:relative}
 .addr-dropdown{position:absolute;top:100%;left:0;right:0;background:#fff;border:1.5px solid var(--blue);border-top:none;border-radius:0 0 6px 6px;z-index:1000;max-height:180px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,0.18);display:none;-webkit-overflow-scrolling:touch}
 .addr-dropdown.open{display:block}
@@ -832,7 +848,9 @@ textarea{resize:vertical;min-height:64px}
 .dp-empty-small{font-size:.8rem;color:var(--text3);padding:6px 0}
 .dp-active.event-card,.dp-active.day-card,.dp-active.activity-item{outline:2px solid var(--blue);outline-offset:-1px}
 .rsvp-item:has(.dp-active){outline:2px solid var(--blue);outline-offset:-1px}
-@media (min-width:1024px){
+/* Liste links, Details rechts: Desktop sowie iPad/iPhone im Querformat.
+   Gleiche Bedingung wie WIDE_MQ in app.js. */
+@media (orientation:landscape) and (min-width:640px){
   header{padding:0 24px}
   .header-inner,.tabs,.toolbar,.sync-warning,.bulk-bar{max-width:none}
   .tabs{padding:0 24px}
@@ -841,11 +859,36 @@ textarea{resize:vertical;min-height:64px}
   .main-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,1.1fr);gap:24px;padding:0 24px;align-items:start}
   .main-wrap[data-tab="calendar"]{grid-template-columns:minmax(0,1fr) 360px}
   .main-wrap .view{max-width:none;margin:0;padding:16px 0 24px}
-  .detail-pane{display:block;position:sticky;top:60px;margin:16px 0 24px;max-height:calc(100vh - 76px);overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+  .detail-pane{display:block;position:sticky;top:60px;margin:16px 0 24px;max-height:calc(100dvh - 76px);overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
   #calDayEvents{display:none}
   .cal-cell{min-height:max(104px,var(--cell-min,0px))}
-  .yc-scroll{height:calc(100vh - 230px);max-height:none}
+  .yc-scroll{--ych:64px;height:calc(100dvh - 230px);max-height:none}
   .modal-overlay#previewModal{display:none!important}
+}
+/* Schmaler Querformat-Bildschirm (iPhone quer, iPad Mini quer): weniger Rand,
+   schmalere Detailspalte. */
+@media (orientation:landscape) and (min-width:640px) and (max-width:1023px){
+  header{padding:0 16px}
+  .tabs{padding:0 16px}
+  .toolbar{padding:8px 16px}
+  .sync-warning{margin:8px 16px 0}
+  .main-wrap{grid-template-columns:minmax(0,1fr) minmax(300px,1fr);gap:16px;padding:0 16px}
+  .main-wrap[data-tab="calendar"]{grid-template-columns:minmax(0,1fr) 300px}
+  /* Terminkarten in der schmalen Spalte: Status unter den Titel statt daneben */
+  .detail-pane .card-header{flex-wrap:wrap;row-gap:6px}
+  .detail-pane .card-left{flex-basis:100%}
+  .detail-pane .card-right{flex-direction:row;flex-wrap:wrap;align-items:center;flex-shrink:1;width:100%}
+  .detail-pane .card-actions{margin-left:auto}
+}
+/* Wenig Höhe (iPhone quer): kompakter, Kalender füllt den Bildschirm, die
+   Monatsnavigation scrollt mit der Seite weg. */
+@media (orientation:landscape) and (min-width:640px) and (max-height:600px){
+  .main-wrap .view{padding:10px 0 16px}
+  .detail-pane{top:56px;margin:10px 0 16px;max-height:calc(100dvh - 66px)}
+  .dp-head{padding:10px 14px 8px}
+  .cal-nav{padding:6px 10px;margin-bottom:8px}
+  .cal-cell{min-height:max(52px,var(--cell-min,0px))}
+  .yc-scroll{--ych:52px;height:calc(100dvh - 66px);min-height:220px}
 }
 </style>
 </head>

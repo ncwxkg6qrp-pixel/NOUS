@@ -2660,7 +2660,10 @@ function renderCal(){
 // ein mehrtägiger Termin über die Tage hinweg an derselben Stelle bleibt.
 // Tage, die man abgesagt hat (Termin oder alle Sub-Events des Tages),
 // erscheinen ausgegraut.
-const YC_LANES=2;
+// Mehrtägige Termine laufen als senkrechte Balken am linken Zellrand (bis zu
+// drei nebeneinander), rechts stehen Termintitel, Sub-Events mit Uhrzeit und
+// eintägige Termine als farbige Chips.
+const YC_BAR_LANES=3;
 let _ycScrolledYear=null;
 function isoWeek(dt){
   const d=new Date(Date.UTC(dt.getFullYear(),dt.getMonth(),dt.getDate()));
@@ -2677,6 +2680,15 @@ function ycChipClass(ev,ds){
   const owner=ev.owner||'gemeinsam';
   if(owner!=='gemeinsam') return 'ow-'+owner;
   return occ.length===1?'ow-'+occ[0]:'ow-gemeinsam';
+}
+// Titelzeile eines mehrtägigen Termins: Farbe nach dem ganzen Termin, nicht nach
+// dem ersten Tag, damit ein abgesagter Auftakt nicht den Termin durchstreicht.
+function ycTitleClass(ev){
+  if(fullyDeclined(ev)) return 'absent';
+  const owner=ev.owner||'gemeinsam';
+  if(owner!=='gemeinsam') return 'ow-'+owner;
+  const ps=activeParticipants(ev);
+  return ps.length===1?'ow-'+ps[0]:'ow-gemeinsam';
 }
 // So viele Monatsspalten wie Platz ist (mind. 2, höchstens 12). Am Handy
 // je ≥ 150 px, am Desktop ≥ 120 px, damit auf großen Bildschirmen alle
@@ -2700,10 +2712,19 @@ function scrollYearCalTo(ds){
   box.scrollLeft=Math.min(maxLeft,Math.max(0,head.offsetLeft-dayCol.offsetWidth));
   box.scrollTop=Math.max(0,(d-2)*dayCol.offsetHeight);
 }
+// Zeilen je Tag richten sich nach der Zeilenhöhe aus dem CSS (--ych): am
+// großen Bildschirm drei, am Handy und bei wenig Höhe zwei.
+let _ycLines=0;
+function ycMaxLines(){
+  const box=document.getElementById('yearCal');
+  const h=box?parseFloat(getComputedStyle(box).getPropertyValue('--ych')):0;
+  return h>=60?3:2;
+}
 function renderYearCal(){
   const box=document.getElementById('yearCal');
   if(!box) return;
   sizeYearCal();
+  _ycLines=ycMaxLines();
   document.getElementById('calLabel').textContent=String(calY);
   const keepLeft=box.scrollLeft,keepTop=box.scrollTop;
   const now=new Date(),today=todayStr();
@@ -2716,41 +2737,66 @@ function renderYearCal(){
     const dim=new Date(calY,m+1,0).getDate();
     const mFrom=`${calY}-${pad(m+1)}-01`,mTo=`${calY}-${pad(m+1)}-${pad(dim)}`;
     const evs=list.map(ev=>({ev,r:evRange(ev)})).filter(x=>x.r&&x.r.from<=mTo&&x.r.to>=mFrom)
-      .map(x=>({ev:x.ev,from:x.r.from<mFrom?mFrom:x.r.from,to:x.r.to>mTo?mTo:x.r.to,start:x.r.from}))
+      .map(x=>({ev:x.ev,r:x.r,multi:x.r.from<x.r.to,from:x.r.from<mFrom?mFrom:x.r.from,to:x.r.to>mTo?mTo:x.r.to}))
       .sort((a,b)=>a.from.localeCompare(b.from)||b.to.localeCompare(a.to)||(a.ev.time||'').localeCompare(b.ev.time||''));
+    // Spuren nur für die Balken der mehrtägigen Termine
     const laneEnd=[];
-    evs.forEach(x=>{
+    evs.filter(x=>x.multi).forEach(x=>{
       let l=laneEnd.findIndex(end=>end<x.from);
       if(l<0){l=laneEnd.length;laneEnd.push(x.to);} else laneEnd[l]=x.to;
       x.lane=l;
     });
-    months.push({dim,evs});
+    const lanes=Math.min(YC_BAR_LANES,laneEnd.length);
+    months.push({dim,evs,padL:lanes?5+lanes*7:4});
   }
   let html=`<div class="yc-grid"><div class="yc-corner"></div>`;
   for(let m=0;m<12;m++) html+=`<div class="yc-month${calY===now.getFullYear()&&m===now.getMonth()?' cur':''}" data-month="${m}">${MONTHS[m]}</div>`;
   for(let d=1;d<=31;d++){
     html+=`<div class="yc-daynum">${d}</div>`;
     for(let m=0;m<12;m++){
-      const {dim,evs}=months[m];
+      const {dim,evs,padL}=months[m];
       if(d>dim){html+=`<div class="yc-cell none"></div>`;continue;}
       const ds=`${calY}-${pad(m+1)}-${pad(d)}`;
       const dt=new Date(calY,m,d);
       const wdi=(dt.getDay()+6)%7;
       const hol=holidays[ds];
       const onDay=evs.filter(x=>ds>=x.from&&ds<=x.to);
-      let chips='';
-      for(let l=0;l<YC_LANES;l++){
-        const x=onDay.find(y=>y.lane===l);
-        if(!x){if(onDay.some(y=>y.lane>l))chips+=`<div class="yc-chip" style="visibility:hidden">·</div>`;continue;}
-        const first=ds===x.from;
-        const label=(!x.ev.multiday&&x.ev.time&&!x.ev.allday?x.ev.time+' ':'')+(x.ev.title||'');
-        chips+=`<div class="yc-chip ${ycChipClass(x.ev,ds)}${first?'':' cont'}" title="${esc(x.ev.title)}">${esc(label)}</div>`;
-      }
-      const more=onDay.filter(y=>y.lane>=YC_LANES).length;
+      // Balken: durchgehend über die Tage, abgerundet an Anfang und Ende
+      let bars='';
+      onDay.filter(x=>x.multi&&x.lane<YC_BAR_LANES).forEach(x=>{
+        const cls=['yc-bar',ycChipClass(x.ev,ds),ds===x.r.from?'first':'',ds===x.r.to?'last':''].filter(Boolean).join(' ');
+        bars+=`<div class="${cls}" style="left:${3+x.lane*7}px" title="${esc(x.ev.title)}"></div>`;
+      });
+      // Zeilen rechts, je Termin gruppiert: zuerst die mehrtägigen in der
+      // Reihenfolge ihrer Balken (Titel nur am ersten Tag bzw. Monatsanfang,
+      // darunter die Sub-Events des Tages), danach eintägige Termine nach Uhrzeit.
+      // So steht ein Sub-Event nie unter dem Titel eines fremden Termins.
+      const subLines=ev=>(ev.subevents||[]).filter(sub=>sub.date===ds)
+        .sort((a,b)=>(a.time||'').localeCompare(b.time||''))
+        .map(sub=>{
+          const off=subDeclinedForAll(ev,sub)||fullyDeclined(ev);
+          const tip=`${ev.title||''} · ${sub.title||''}${sub.time?' · '+sub.time+(sub.timeEnd?'–'+sub.timeEnd:''):''}${off?' (abgesagt)':''}`;
+          return `<div class="yc-line${off?' off':''}" title="${esc(tip)}">${sub.time?`<b>${esc(sub.time)}</b> `:''}${esc(sub.title||'Sub-Event')}</div>`;
+        });
+      const lines=[];
+      onDay.filter(x=>x.multi).sort((a,b)=>a.lane-b.lane).forEach(x=>{
+        if(ds===x.from) lines.push(`<div class="yc-title ${ycTitleClass(x.ev)}" title="${esc(x.ev.title)}">${esc(x.ev.title)}</div>`);
+        lines.push(...subLines(x.ev));
+      });
+      onDay.filter(x=>!x.multi).map(x=>({ev:x.ev,t:!x.ev.allday&&x.ev.time?x.ev.time:''}))
+        .sort((a,b)=>a.t.localeCompare(b.t)).forEach(({ev,t})=>{
+          lines.push(`<div class="yc-chip ${ycChipClass(ev,ds)}" title="${esc(ev.title)}">${esc((t?t+' ':'')+(ev.title||''))}</div>`);
+          lines.push(...subLines(ev));
+        });
+      // Was nicht mehr passt, zählt ein kleines „+N“ in der Kopfzeile.
+      const maxLines=_ycLines;
+      const shown=lines.slice(0,maxLines);
+      const more=lines.length-shown.length;
       const cls=['yc-cell',wdi>=5?'we':'',hol?'hol':'',ds===today?'today':'',selCalDay===ds?'sel':''].filter(Boolean).join(' ');
-      html+=`<div class="${cls}" data-action="showCalDay" data-day="${ds}">
-        <div class="yc-cell-head"><span class="yc-wd">${DAYS[wdi]}</span>${hol?`<span class="yc-hol" title="${esc(hol.name)}">${esc(hol.name)}</span>`:''}${wdi===0?`<span class="yc-kw">KW ${isoWeek(dt)}</span>`:''}</div>
-        ${chips}${more?`<div class="yc-more">+${more} weitere</div>`:''}
+      html+=`<div class="${cls}" data-action="showCalDay" data-day="${ds}" style="padding-left:${padL}px">
+        ${bars}
+        <div class="yc-cell-head"><span class="yc-wd">${DAYS[wdi]}</span>${hol?`<span class="yc-hol" title="${esc(hol.name)}">${esc(hol.name)}</span>`:''}${more?`<span class="yc-more" title="${more} weitere">+${more}</span>`:''}${wdi===0?`<span class="yc-kw">KW ${isoWeek(dt)}</span>`:''}</div>
+        ${shown.join('')}
       </div>`;
     }
   }
@@ -2787,7 +2833,10 @@ function showCalDay(ds){
 // Ab 1024 px Breite stehen die Ansichten links und rechts eine Spalte mit den
 // Details zum gewählten Termin (statt eines Overlays). Im Kalender zeigt sie
 // den gewählten Tag; ein Termin daraus öffnet sich mit „Zurück" zum Tag.
-const WIDE_MQ=window.matchMedia('(min-width:1024px)');
+// Liste links, Details rechts: im Querformat ab 640 px Breite, also am
+// Desktop, auf dem iPad quer und auf dem iPhone quer. Hochkant bleibt es
+// bei einer Spalte mit Overlay. Muss zur Media Query in index.html passen.
+const WIDE_MQ=window.matchMedia('(orientation:landscape) and (min-width:640px)');
 function isWide(){return WIDE_MQ.matches;}
 const paneState={}; // je Ansicht: {mode:'event',id,back} oder {mode:'day',ds}
 function nextUpcomingEvent(){
@@ -2848,7 +2897,10 @@ function renderDetailPane(){
 }
 WIDE_MQ.addEventListener('change',()=>{renderEverything();});
 let _resizeT=null;
-window.addEventListener('resize',()=>{clearTimeout(_resizeT);_resizeT=setTimeout(()=>{if(currentTab==='calendar'&&calMode==='year')sizeYearCal();},120);});
+window.addEventListener('resize',()=>{clearTimeout(_resizeT);_resizeT=setTimeout(()=>{
+  if(currentTab!=='calendar'||calMode!=='year') return;
+  if(ycMaxLines()!==_ycLines) renderYearCal(); else sizeYearCal();
+},120);});
 
 // ── KOSTEN-ANSICHT ─────────────────────────────────────────────────────
 // 'alle' = sämtliche Positionen, 'seit' = nur die nach der letzten Zahlung
