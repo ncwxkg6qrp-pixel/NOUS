@@ -1452,6 +1452,82 @@ function upcomingRsvps(){
     .map(ev=>({ev,days:daysUntil(ev.rsvpDeadline),open:rsvpOpenPersons(ev)}))
     .sort((a,b)=>a.days-b.days);
 }
+// Alle offenen RSVPs bevorstehender Termine, aufgeteilt nach Art:
+// „decide" = noch nicht zu- oder abgesagt, „send" = entschieden, aber dem
+// Gastgeber noch nicht geschickt. Nach Frist sortiert, ohne Frist zuletzt.
+function openRsvpItems(){
+  const today=todayStr(),out=[];
+  events.forEach(ev=>{
+    if(!ev.hasRsvp||(evLastDate(ev)||'')<today) return;
+    const open=rsvpOpenPersons(ev);
+    if(!open.length) return;
+    const days=ev.rsvpDeadline?daysUntil(ev.rsvpDeadline):null;
+    const decide=open.filter(p=>OPEN_REPLIES.has(replyOf(ev,p)));
+    const send=open.filter(p=>!OPEN_REPLIES.has(replyOf(ev,p)));
+    if(decide.length) out.push({ev,kind:'decide',persons:decide,days});
+    if(send.length) out.push({ev,kind:'send',persons:send,days});
+  });
+  const k=x=>x.days===null?1e9:x.days;
+  return out.sort((a,b)=>k(a)-k(b)||(evFirstDate(a.ev)||'').localeCompare(evFirstDate(b.ev)||''));
+}
+// Wer muss was: „Beide", „Toja" bzw. „Beide: Zusage", „Toja: Teilzusage · Johann: Absage"
+function rsvpItemWho(ev,kind,persons){
+  const two=persons.length>1;
+  if(kind==='decide') return two?'Beide':personLabel(persons[0]);
+  const what=p=>replyOf(ev,p)==='abgesagt'?'Absage':(ev.subevents||[]).some(s=>subDeclined(s,p))?'Teilzusage':'Zusage';
+  if(two&&new Set(persons.map(what)).size===1) return 'Beide: '+what(persons[0]);
+  return persons.map(p=>`${personLabel(p)}: ${what(p)}`).join(' · ');
+}
+function rsvpItemHtml({ev,kind,persons,days}){
+  const u=days===null?'':rsvpUrgency(days);
+  const evDate=ev.multiday?fmtDShort(ev.dateFrom):fmtDShort(ev.date);
+  const ps=esc(persons.join(','));
+  const due=days===null
+    ?`<div class="rsvp-item-due rsvp-nodue">keine Frist</div>`
+    :`<div class="rsvp-item-due ${u}">${rsvpDueText(days)}<div style="font-size:0.68rem;font-weight:600;color:var(--text3)">${fmtDShort(ev.rsvpDeadline)}</div></div>`;
+  return `<div class="rsvp-item ${u}">
+    <div class="rsvp-item-row">
+      ${kind==='send'?`<button type="button" class="todos-feed-cb rsvp-cb" data-action="markRsvpSent" data-ev-id="${esc(ev.id)}" data-persons="${ps}" title="Als an den Gastgeber gesendet abhaken" aria-label="${esc(ev.title)}: als gesendet abhaken"></button>`:''}
+      <div class="rsvp-item-main" data-action="openPreview" data-ev-id="${esc(ev.id)}">
+        <div class="rsvp-item-body">
+          <div class="rsvp-item-title">${esc(ev.title)}</div>
+          <div class="rsvp-item-meta">Termin ${evDate} · ${esc(rsvpItemWho(ev,kind,persons))}</div>
+        </div>
+        ${due}
+      </div>
+    </div>
+    ${kind==='decide'?`<div class="rsvp-item-actions">
+      <button type="button" class="rsvp-act yes" data-action="quickRsvp" data-val="zugesagt" data-ev-id="${esc(ev.id)}" data-persons="${ps}">Zusagen</button>
+      <button type="button" class="rsvp-act no" data-action="quickRsvp" data-val="abgesagt" data-ev-id="${esc(ev.id)}" data-persons="${ps}">Absagen</button>
+    </div>`:''}
+  </div>`;
+}
+// Aufgeklappt: alle offenen RSVPs; sonst nur Fristen der nächsten 4 Wochen.
+// Die Wahl bleibt auf dem Gerät gespeichert.
+const RSVP_ALL_SK='nous_rsvp_all';
+let rsvpShowAll=(()=>{try{return localStorage.getItem(RSVP_ALL_SK)==='1';}catch(e){return false;}})();
+function toggleRsvpAll(){
+  rsvpShowAll=!rsvpShowAll;
+  try{localStorage.setItem(RSVP_ALL_SK,rsvpShowAll?'1':'0');}catch(e){}
+  renderAktuell();
+}
+function rsvpSectionHtml(){
+  const all=openRsvpItems();
+  if(!all.length) return '';
+  const soon=all.filter(x=>x.days!==null&&x.days<=28);
+  const list=rsvpShowAll?all:soon;
+  const more=all.length-soon.length;
+  const group=(kind,label)=>{
+    const items=list.filter(x=>x.kind===kind);
+    return items.length?`<div class="rsvp-group-label">${label}</div>${items.map(rsvpItemHtml).join('')}`:'';
+  };
+  let html=`<div class="aktuell-section" id="rsvpSection"><div class="aktuell-section-title">${rsvpShowAll?'Offene RSVPs':'RSVP-Fristen · 4 Wochen'}</div><div class="rsvp-list">`;
+  html+=list.length?group('decide','Noch entscheiden')+group('send','Noch absenden')
+    :`<div class="rsvp-empty">Keine RSVP-Fristen in den nächsten 4 Wochen.</div>`;
+  if(rsvpShowAll) html+=`<button type="button" class="rsvp-toggle" data-action="toggleRsvpAll">Nur die nächsten 4 Wochen</button>`;
+  else if(more>0) html+=`<button type="button" class="rsvp-toggle" data-action="toggleRsvpAll">Alle offenen RSVPs (${all.length}) ▾</button>`;
+  return html+`</div></div>`;
+}
 function rsvpPendingText(ev,open){
   const ps=participants(ev);
   const parts=open.map(p=>{
@@ -1690,23 +1766,8 @@ function renderAktuell(){
       </div></div>`;
   }
 
-  // RSVP-Fristen der nächsten 4 Wochen (überfällige zuerst)
-  const rsvps=upcomingRsvps();
-  if(rsvps.length){
-    html+=`<div class="aktuell-section"><div class="aktuell-section-title">RSVP-Fristen · 4 Wochen</div><div class="rsvp-list">`;
-    html+=rsvps.map(({ev,days,open})=>{
-      const u=rsvpUrgency(days);
-      const evDate=ev.multiday?fmtDShort(ev.dateFrom):fmtDShort(ev.date);
-      return `<div class="rsvp-item ${u}" data-action="openPreview" data-ev-id="${esc(ev.id)}">
-        <div class="rsvp-item-body">
-          <div class="rsvp-item-title">${esc(ev.title)}</div>
-          <div class="rsvp-item-meta">Termin ${evDate} · ${esc(rsvpPendingText(ev,open))}</div>
-        </div>
-        <div class="rsvp-item-due ${u}">${rsvpDueText(days)}<div style="font-size:0.68rem;font-weight:600;color:var(--text3)">${fmtDShort(ev.rsvpDeadline)}</div></div>
-      </div>`;
-    }).join('');
-    html+=`</div></div>`;
-  }
+  // Offene RSVPs: Fristen der nächsten 4 Wochen, aufklappbar auf alle
+  html+=rsvpSectionHtml();
 
   // Updates — die letzten 10 Einträge
   const recentActs=visibleActivity().slice(0,10);
@@ -4219,34 +4280,7 @@ async function saveEvent(){
   if(answeredNow.length){
     const dlg=await openRsvpDialog({persons:answeredNow,reply,subevents,deadline:rsvpDeadline});
     if(!dlg) return; // zurück ins Formular, nichts gespeichert
-    const acceptors=answeredNow.filter(p=>reply[p]==='zugesagt');
-    if(acceptors.length&&subevents.length&&dlg.scope){
-      subevents.forEach((s,i)=>{
-        const d=Object.assign({},s.declined||{});
-        acceptors.forEach(p=>{
-          const off=dlg.scope==='partial'&&!(dlg.checks[i]&&dlg.checks[i][p]);
-          if(off) d[p]=true; else delete d[p];
-        });
-        if(Object.keys(d).length) s.declined=d; else delete s.declined;
-      });
-    }
-    answeredNow.forEach(p=>{rsvpSent[p]=dlg.answered;});
-    if(dlg.answered){
-      // Offene RSVP-To-dos dieser Personen sind damit erledigt
-      todos.forEach(t=>{if(t.kind==='rsvp'&&!t.done&&(t.rsvpFor||[]).some(p=>answeredNow.includes(p))) t.done=true;});
-    } else {
-      const text=rsvpTodoText(answeredNow,reply,dlg.scope==='partial');
-      const open=todos.find(t=>t.kind==='rsvp'&&!t.done);
-      if(open){
-        open.rsvpFor=[...new Set([...(open.rsvpFor||[]),...answeredNow])];
-        open.text=open.rsvpFor.length>answeredNow.length?rsvpTodoText(open.rsvpFor,reply,dlg.scope==='partial'):text;
-        open.owner=open.rsvpFor.length>1?'beide':open.rsvpFor[0];
-        if(rsvpDeadline) open.dueDate=rsvpDeadline;
-      } else {
-        todos.push({id:genTodoId(),text,done:false,owner:answeredNow.length>1?'beide':answeredNow[0],
-          dueDate:rsvpDeadline,dueTime:'',kind:'rsvp',rsvpFor:answeredNow.slice()});
-      }
-    }
+    applyRsvpResult({persons:answeredNow,reply,dlg,subevents,todos,rsvpSent,deadline:rsvpDeadline});
     rsvpCtx={answered:dlg.answered,persons:answeredNow};
   }
 
@@ -4262,9 +4296,7 @@ async function saveEvent(){
     return;
   }
   // Alte Statusfelder weiter mitschreiben (für Geräte mit der Vorversion)
-  const legacy=owner==='gemeinsam'
-    ?{status:legacyStatusFrom(reply.toja,booking.toja),statusToja:legacyStatusFrom(reply.toja,booking.toja),statusJohann:legacyStatusFrom(reply.johann,booking.johann)}
-    :{status:legacyStatusFrom(reply[owner],booking[owner]),statusToja:'',statusJohann:''};
+  const legacy=legacyStatusFields(owner,reply,booking);
   const ev={
     id:evId,uid:(existing&&existing.uid)||genUid(),
     sequence:existing?((existing.sequence||0)+1):0,
@@ -4333,6 +4365,95 @@ async function saveEvent(){
   if(detail) logActivity(wasEdit?'edit':'create',ev.title,detail,ev.id);
 }
 
+// Wendet das Ergebnis des RSVP-Dialogs an: Teilzusagen an den Sub-Events,
+// „an Gastgeber gesendet" und das RSVP-To-do. Ändert die übergebenen
+// Objekte (subevents, todos, rsvpSent) direkt.
+function applyRsvpResult({persons,reply,dlg,subevents,todos,rsvpSent,deadline}){
+  const acceptors=persons.filter(p=>reply[p]==='zugesagt');
+  if(acceptors.length&&subevents.length&&dlg.scope){
+    subevents.forEach((s,i)=>{
+      const d=Object.assign({},s.declined||{});
+      acceptors.forEach(p=>{
+        const off=dlg.scope==='partial'&&!(dlg.checks[i]&&dlg.checks[i][p]);
+        if(off) d[p]=true; else delete d[p];
+      });
+      if(Object.keys(d).length) s.declined=d; else delete s.declined;
+    });
+  }
+  persons.forEach(p=>{rsvpSent[p]=dlg.answered;});
+  if(dlg.answered){
+    // Offene RSVP-To-dos dieser Personen sind damit erledigt
+    todos.forEach(t=>{if(t.kind==='rsvp'&&!t.done&&(t.rsvpFor||[]).some(p=>persons.includes(p))) t.done=true;});
+  } else {
+    const text=rsvpTodoText(persons,reply,dlg.scope==='partial');
+    const open=todos.find(t=>t.kind==='rsvp'&&!t.done);
+    if(open){
+      open.rsvpFor=[...new Set([...(open.rsvpFor||[]),...persons])];
+      open.text=open.rsvpFor.length>persons.length?rsvpTodoText(open.rsvpFor,reply,dlg.scope==='partial'):text;
+      open.owner=open.rsvpFor.length>1?'beide':open.rsvpFor[0];
+      if(deadline) open.dueDate=deadline;
+    } else {
+      todos.push({id:genTodoId(),text,done:false,owner:persons.length>1?'beide':persons[0],
+        dueDate:deadline,dueTime:'',kind:'rsvp',rsvpFor:persons.slice()});
+    }
+  }
+}
+function legacyStatusFields(owner,reply,booking){
+  return owner==='gemeinsam'
+    ?{status:legacyStatusFrom(reply.toja,booking.toja),statusToja:legacyStatusFrom(reply.toja,booking.toja),statusJohann:legacyStatusFrom(reply.johann,booking.johann)}
+    :{status:legacyStatusFrom(reply[owner],booking[owner]),statusToja:'',statusJohann:''};
+}
+function replaceEvent(ev){
+  const i=events.findIndex(e=>e.id===ev.id);
+  if(i<0) events.push(ev); else events[i]=ev;
+}
+
+// ── RSVP DIREKT AUS DER LISTE ──────────────────────────────────────────
+// Zu- oder Absage ohne das Termin-Formular: derselbe Dialog wie beim
+// Speichern (schon geantwortet? alles/teilweise?), danach sofort speichern.
+async function quickRsvp(evId,persons,answer){
+  if(!syncGuard()) return;
+  const ev=events.find(e=>e.id===evId);if(!ev||!persons.length) return;
+  const reply={},booking={};
+  participants(ev).forEach(p=>{reply[p]=replyOf(ev,p);booking[p]=bookingOf(ev,p);});
+  persons.forEach(p=>{reply[p]=answer;});
+  const next=JSON.parse(JSON.stringify(ev));
+  next.subevents=next.subevents||[];next.todos=next.todos||[];
+  const rsvpSent=Object.assign({},next.rsvpSent||{});
+  const deadline=ev.rsvpDeadline||'';
+  const dlg=await openRsvpDialog({persons,reply,subevents:next.subevents,deadline,title:ev.title,cancelLabel:'Abbrechen'});
+  if(!dlg) return;
+  applyRsvpResult({persons,reply,dlg,subevents:next.subevents,todos:next.todos,rsvpSent,deadline});
+  Object.assign(next,legacyStatusFields(ev.owner||'gemeinsam',reply,booking),
+    {reply,booking,rsvpSent,sequence:(ev.sequence||0)+1,updatedAt:new Date().toISOString()});
+  if(!await persistEvent(next)){await reloadFromSupabase();return;}
+  replaceEvent(next);saveData();
+  showToast(answer==='zugesagt'?'Zusage eingetragen':'Absage eingetragen');
+  const lines=buildChangeLines(ev,next,{answered:dlg.answered,persons});
+  if(lines.length) logActivity('edit',ev.title,lines.join('\n'),ev.id);
+}
+// Häkchen „an Gastgeber gesendet" (sent=false macht es rückgängig). Erledigt
+// bzw. öffnet auch das zugehörige RSVP-To-do.
+async function setRsvpSent(evId,persons,sent,reopenTodoIds){
+  if(!syncGuard()) return;
+  const ev=events.find(e=>e.id===evId);if(!ev||!persons.length) return;
+  const next=JSON.parse(JSON.stringify(ev));
+  next.rsvpSent=Object.assign({},next.rsvpSent||{});
+  persons.forEach(p=>{next.rsvpSent[p]=sent;});
+  const touched=[];
+  (next.todos||[]).forEach(t=>{
+    if(t.kind!=='rsvp'||!(t.rsvpFor||[]).some(p=>persons.includes(p))) return;
+    if(sent&&!t.done&&(t.rsvpFor||[]).every(p=>next.rsvpSent[p]===true)){t.done=true;touched.push(t.id);}
+    if(!sent&&t.done&&(reopenTodoIds||[]).includes(t.id)){t.done=false;touched.push(t.id);}
+  });
+  next.updatedAt=new Date().toISOString();
+  if(!await persistEvent(next)){await reloadFromSupabase();return;}
+  replaceEvent(next);saveData();
+  const who=persons.length>1?'beide':personLabel(persons[0]);
+  logActivity('edit',ev.title,sent?`RSVP: Rückmeldung an Gastgeber gesendet (${who})`:`RSVP: Rückmeldung doch noch nicht gesendet (${who})`,ev.id);
+  if(sent) showToast('Als gesendet markiert',{label:'Rückgängig',fn:()=>setRsvpSent(evId,persons,false,touched)});
+}
+
 function rsvpTodoText(persons,reply,partial){
   const kinds=[...new Set(persons.map(p=>reply[p]))];
   if(kinds.length===1&&kinds[0]==='zugesagt') return partial?'Teilzusage an Gastgeber senden':'Zusage an Gastgeber senden';
@@ -4361,6 +4482,8 @@ function openRsvpDialog(ctx){
     ctx.subevents.forEach((s,i)=>{checks[i]={};acceptors.forEach(p=>{checks[i][p]=!subDeclined(s,p);});});
     const anyDeclined=ctx.subevents.some(s=>acceptors.some(p=>subDeclined(s,p)));
     _rsvpState={ctx,acceptors,subs,checks,answered:null,scope:anyDeclined?'partial':null};
+    const cancel=document.querySelector('#rsvpModal .modal-footer [data-action="rsvpCancel"]');
+    if(cancel) cancel.textContent=ctx.cancelLabel||'Zurück';
     renderRsvpDialog();
     document.getElementById('rsvpModal').classList.add('open');
   });
@@ -4372,7 +4495,7 @@ function renderRsvpDialog(){
     ?`${ctx.persons.map(personLabel).join(' und ')}: <strong>${RL[ctx.reply[ctx.persons[0]]]}</strong>`
     :ctx.persons.map(p=>`${personLabel(p)}: <strong>${RL[ctx.reply[p]]}</strong>`).join(' · ');
   const btn=(action,val,label,on)=>`<button type="button" class="seg-btn${on?' active':''}" data-action="${action}" data-val="${val}">${label}</button>`;
-  let html=`<div class="rsvp-sub" style="margin:0">${who}${ctx.deadline?` · Frist ${fmtDShort(ctx.deadline)}`:''}</div>`;
+  let html=`<div class="rsvp-sub" style="margin:0">${ctx.title?`<strong>${esc(ctx.title)}</strong><br>`:''}${who}${ctx.deadline?` · Frist ${fmtDShort(ctx.deadline)}`:''}</div>`;
   html+=`<div><div class="rsvp-q">Wurde dem Gastgeber schon geantwortet?</div>
     <div class="rsvp-choice">${btn('rsvpAnswer','1','Ja, ist erledigt',st.answered===true)}${btn('rsvpAnswer','0','Nein, noch nicht',st.answered===false)}</div>
     ${st.answered===false?`<div class="rsvp-note" style="margin-top:8px">Nous legt das To-do „${esc(rsvpTodoText(ctx.persons,ctx.reply,st.scope==='partial'))}" an${ctx.deadline?` (fällig am ${fmtDShort(ctx.deadline)})`:''}. Sobald es abgehakt ist, gilt die Rückmeldung als verschickt.</div>`:''}
@@ -4819,10 +4942,16 @@ function buildSubIcs(parent,s){
 }
 
 
-function showToast(msg){
+function showToast(msg,action){
   const ex=document.querySelector('.toast');if(ex)ex.remove();
   const t=document.createElement('div');t.className='toast';t.textContent=msg;
-  document.body.appendChild(t);setTimeout(()=>t.remove(),2800);
+  if(action){
+    const b=document.createElement('button');
+    b.type='button';b.className='toast-action';b.textContent=action.label;
+    b.addEventListener('click',()=>{t.remove();action.fn();});
+    t.appendChild(b);
+  }
+  document.body.appendChild(t);setTimeout(()=>t.remove(),action?6000:2800);
 }
 
 // ── UNIFIED EVENT DELEGATION ──────────────────────────────────────────────
@@ -4879,6 +5008,9 @@ document.addEventListener('click', e=>{
     case 'rsvpConfirm': rsvpConfirm(); break;
     case 'dismissRsvpBanner': dismissRsvpBanner(); break;
     case 'dismissRsvpItem': e.stopPropagation(); dismissRsvpItem(t.dataset.key); break;
+    case 'toggleRsvpAll': toggleRsvpAll(); break;
+    case 'markRsvpSent': setRsvpSent(t.dataset.evId,(t.dataset.persons||'').split(',').filter(Boolean),true); break;
+    case 'quickRsvp': quickRsvp(t.dataset.evId,(t.dataset.persons||'').split(',').filter(Boolean),t.dataset.val); break;
     case 'setCalMode': setCalMode(t.dataset.mode); break;
     // Modals
     case 'closeModal': closeModal(t.dataset.modal); break;

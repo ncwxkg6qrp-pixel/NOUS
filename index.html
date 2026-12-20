@@ -701,7 +701,22 @@ textarea{resize:vertical;min-height:64px}
 
 /* ── AKTUELL: RSVP-Fristen ── */
 .rsvp-list{display:flex;flex-direction:column;gap:7px}
-.rsvp-item{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;cursor:pointer;border-left:4px solid var(--border2)}
+.rsvp-item{display:flex;flex-direction:column;gap:9px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;border-left:4px solid var(--border2)}
+.rsvp-item-row{display:flex;align-items:center;gap:10px}
+.rsvp-item-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer}
+.rsvp-cb{width:24px;height:24px;padding:0;font-family:inherit}
+.rsvp-cb:hover{border-color:var(--blue)}
+.rsvp-item-actions{display:flex;gap:8px}
+.rsvp-act{flex:1;min-height:36px;border-radius:8px;border:1px solid var(--border2);background:#fff;font-family:'Nunito',sans-serif;font-weight:800;font-size:0.8rem;cursor:pointer}
+.rsvp-act.yes{border-color:#a9d8b0;background:#f1faf2;color:#107c10}
+.rsvp-act.no{border-color:#f1b9b9;background:#fdf4f4;color:var(--red)}
+.rsvp-act:active{transform:scale(0.98)}
+.rsvp-group-label{font-size:0.66rem;font-weight:800;letter-spacing:0.07em;text-transform:uppercase;color:var(--text3);margin:4px 2px -1px}
+.rsvp-group-label:first-child{margin-top:0}
+.rsvp-nodue{color:var(--text3)}
+.rsvp-empty{font-size:0.8rem;color:var(--text3);padding:2px 2px 0}
+.rsvp-toggle{align-self:center;background:none;border:none;color:var(--blue);font-family:'Nunito',sans-serif;font-weight:800;font-size:0.8rem;cursor:pointer;padding:8px 12px}
+.toast-action{margin-left:14px;background:none;border:none;color:#9cc9ff;font-family:inherit;font-weight:800;font-size:0.8rem;cursor:pointer;padding:0}
 .rsvp-item.rsvp-calm{border-left-color:var(--blue3)}
 .rsvp-item.rsvp-soon{border-left-color:#e0a400}
 .rsvp-item.rsvp-urgent{border-left-color:var(--red)}
