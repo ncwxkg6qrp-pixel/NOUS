@@ -825,10 +825,9 @@ function renderEverything(){
   renderAll();
   try{if(document.getElementById('view-calendar').classList.contains('active'))renderCal();}catch(e){console.warn('[nous] renderCal fehlgeschlagen',e);}
   renderAktuellIfActive();
-  try{if(document.getElementById('view-todos').classList.contains('active'))renderTodos();}catch(e){console.warn('[nous] renderTodos fehlgeschlagen',e);}
-  try{if(document.getElementById('view-invites').classList.contains('active'))renderInvites();}catch(e){console.warn('[nous] renderInvites fehlgeschlagen',e);}
+  try{if(document.getElementById('view-offen').classList.contains('active'))renderOffen();}catch(e){console.warn('[nous] renderOffen fehlgeschlagen',e);}
   if(FEATURE_KOSTEN){try{if(document.getElementById('view-kosten').classList.contains('active'))renderKosten();}catch(e){console.warn('[nous] renderKosten fehlgeschlagen',e);}}
-  updateInviteBadge();
+  updateOpenBadge();
   renderDetailPane();
   hydrateAttachmentImages();
 }
@@ -931,7 +930,7 @@ function subscribeRealtime(){
 async function loadData(){
   try{const l=localStorage.getItem(SK);if(l)events=JSON.parse(l);}catch(e){console.warn('[nous] localStorage Fehler',e);}
   try{const l=localStorage.getItem(PAY_SK);if(l)payments=JSON.parse(l);}catch(e){console.warn('[nous] localStorage Fehler',e);}
-  renderAll();renderCal();renderAktuell();updateInviteBadge();
+  renderAll();renderCal();renderAktuell();updateOpenBadge();
   const[evOk]=await Promise.all([loadEventsFromSupabase(),loadActivityFromSupabase()]);
   remoteReady=evOk;
   setSyncState(evOk);
@@ -947,70 +946,17 @@ document.addEventListener('visibilitychange',()=>{
 });
 
 // TABS
-function renderTodos(){
-  const feed=document.getElementById('todosFeed');
-  if(!feed) return;
-
-  let evList=events;
-  if(activeStatusFilters.size>0) evList=evList.filter(matchesStatusFilter);
-  const ownerFilter=activeOwnerFilters;
-
-  function filterTodos(list){
-    if(ownerFilter.size===0) return list||[];
-    return (list||[]).filter(t=>{const o=t.owner||'beide';return o==='beide'||ownerFilter.has(o);});
-  }
-
-  function todoItems(list,evId){
-    return filterTodos(list).map(t=>`
-      <div class="todos-feed-item ${t.done?'done':''}">
-        <div class="todos-feed-cb ${t.done?'checked':''}" data-action="toggleTodoFeed" data-ev-id="${evId}" data-todo-id="${t.id}">${t.done?'✓':''}</div>
-        <div style="flex:1;min-width:0">
-          <span class="todos-feed-text ${t.done?'done-text':''}">${esc(t.text)||'—'}</span>
-          ${t.dueDate?`<div style="font-size:0.7rem;color:var(--text3);margin-top:2px">${fmtD(t.dueDate)}${t.dueTime?' · '+t.dueTime:''}</div>`:''}
-        </div>
-        ${t.owner&&t.owner!=='beide'?`<span class="todos-feed-owner tfo-${t.owner}">${t.owner==='toja'?'Toja':'Johann'}</span>`:''}
-      </div>`).join('');
-  }
-
-  const evWithTodos=evList.filter(e=>{
-    const hasDirect=filterTodos(e.todos).length>0;
-    const hasSub=(e.subevents||[]).some(s=>filterTodos(s.todos).length>0);
-    return hasDirect||hasSub;
-  }).sort((a,b)=>(a.date||a.dateFrom||'').localeCompare(b.date||b.dateFrom||''));
-
-  const sections=evWithTodos.map(ev=>{
-    const ds=ev.multiday?`${fmtD(ev.dateFrom)} – ${fmtD(ev.dateTo)}`:fmtD(ev.date);
-    const directItems=todoItems(ev.todos,ev.id);
-    const subSections=(ev.subevents||[]).map(sub=>{
-      const subItems=todoItems(sub.todos,ev.id);
-      if(!subItems) return '';
-      return `<div class="todos-sub-section">
-        <div class="todos-sub-label">${esc(sub.title||'Subevent')}</div>
-        ${subItems}
-      </div>`;
-    }).filter(Boolean).join('');
-    if(!directItems&&!subSections) return '';
-    return `<div class="todos-feed-event">
-      <div class="todos-feed-title">
-        <span>${esc(ev.title)}</span>
-        <span class="todos-feed-date">${ds}</span>
-      </div>
-      ${directItems}
-      ${subSections}
-    </div>`;
-  }).filter(Boolean).join('');
-
-  feed.innerHTML=sections||'<div class="aktuell-today-empty" style="margin:20px 0">Keine To-dos vorhanden</div>';
-}
-
 // Feste Tabs; alle übrigen Ansichten öffnen sich über ☰ (MENU_TABS)
 const TABS_ORDER=['aktuell','calendar','overview'];
-const MENU_TABS={todos:'To-dos',invites:'Einladungen',kosten:'Kosten'};
+const MENU_TABS={offen:'Offene Punkte',kosten:'Kosten'};
+// Kurzform für schmale Bildschirme, damit „+ Termin“ in der Leiste bleibt
+const MENU_TABS_SHORT={offen:'Offen'};
 let timeFilter='all';
 let currentTab='aktuell';
 
 function switchTab(n,el){
   if(n==='kosten'&&!FEATURE_KOSTEN){n='aktuell';el=null;}
+  if(n==='todos'||n==='invites') n='offen'; // frühere Ansichten
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   if(el&&el.classList.contains('tab')) el.classList.add('active');
@@ -1018,20 +964,21 @@ function switchTab(n,el){
   // Über ☰ geöffnete Ansicht als zusätzlichen, aktiven Tab anzeigen
   const extra=document.getElementById('tabExtra');
   if(extra){
-    extra.textContent=MENU_TABS[n]||'';
-    extra.style.display=MENU_TABS[n]?'':'none';
-    extra.classList.toggle('active',!!MENU_TABS[n]);
+    const long=MENU_TABS[n]||'',short=MENU_TABS_SHORT[n]||long;
+    extra.innerHTML=long?(short!==long?`<span class="te-long">${esc(long)}</span><span class="te-short">${esc(short)}</span>`:esc(long)):'';
+    extra.style.display=long?'':'none';
+    extra.classList.toggle('active',!!long);
+    extra.closest('.tabs')?.classList.toggle('has-extra',!!long);
   }
   document.querySelectorAll('.ham-nav').forEach(x=>x.classList.toggle('active',x.dataset.tab===n));
   document.getElementById('view-'+n).classList.add('active');
   currentTab=n;
   openFdd=null;
-  if(n==='overview'||n==='todos') renderFilterBars();
+  if(n==='overview') renderFilterBars();
   if(n==='calendar') renderCal();
   else if(n==='aktuell') renderAktuell();
-  else if(n==='todos') renderTodos();
+  else if(n==='offen') renderOffen();
   else if(n==='kosten') renderKosten();
-  else if(n==='invites') renderInvites();
   else renderAll();
   renderDetailPane();
 }
@@ -1530,31 +1477,277 @@ function rsvpItemHtml({ev,kind,persons,days}){
     </div>`:''}
   </div>`;
 }
-// Aufgeklappt: alle offenen RSVPs; sonst nur Fristen der nächsten 4 Wochen.
-// Die Wahl bleibt auf dem Gerät gespeichert.
-const RSVP_ALL_SK='nous_rsvp_all';
-let rsvpShowAll=(()=>{try{return localStorage.getItem(RSVP_ALL_SK)==='1';}catch(e){return false;}})();
-function toggleRsvpAll(){
-  rsvpShowAll=!rsvpShowAll;
-  try{localStorage.setItem(RSVP_ALL_SK,rsvpShowAll?'1':'0');}catch(e){}
-  renderAktuell();
+// ── OFFENE PUNKTE ─────────────────────────────────────────────────────
+// Eine Liste für alles, was noch zu tun ist:
+//   invite       neuer gemeinsamer Termin der anderen Person (Teilnehmen/Ablehnen)
+//   rsvp-decide  Rückmeldung an den Gastgeber noch entscheiden
+//   rsvp-send    entschieden, aber dem Gastgeber noch nicht geschickt
+//   transport    zugesagt, aber noch kein Transport hinterlegt
+//   hotel        zugesagt, Übernachtung nötig, aber keine Unterkunft hinterlegt
+//   todo         offene To-dos laufender und kommender Termine
+// Ein Punkt gilt je Termin und Art; persons sind alle, die er betrifft.
+// Der rote Zähler zählt die Punkte der angemeldeten Person: Einladungen immer,
+// alles andere, sobald es in den nächsten zwei Monaten fällig ist.
+
+// Städte, erkannt am Ortstext oder, wenn der Ort über die Adresssuche
+// gewählt wurde, an den Koordinaten (Umkreis NEAR_KM um die Stadtmitte)
+const CITIES={
+  frankfurt:{names:['frankfurt'],pos:[50.1109,8.6821]},
+  berlin:{names:['berlin'],pos:[52.5200,13.4050]},
+  munchen:{names:['munchen','muenchen','munich'],pos:[48.1372,11.5756]},
+  koln:{names:['koln','koeln','cologne'],pos:[50.9375,6.9603]}
+};
+const NEAR_KM=25;
+// Dort gibt es eine Bleibe: keine Frage nach der Unterkunft
+const NO_HOTEL_CITIES=['berlin','munchen','frankfurt','koln'];
+// Wohnort: keine Frage nach dem Transport
+const HOME_CITIES=['frankfurt'];
+const OP_SCOPE_SK='nous_op_scope';
+let opScope=(()=>{try{return localStorage.getItem(OP_SCOPE_SK)==='all'?'all':'mine';}catch(e){return 'mine';}})();
+let _offenIds=[];
+const OP_ICON={invite:'users','rsvp-decide':'mail','rsvp-send':'mail',transport:'plane',hotel:'bed',todo:'check'};
+
+function otherPerson(p){return p==='toja'?'johann':p==='johann'?'toja':null;}
+function invitePendingFor(ev,p){return !!(p&&ev.invite&&ev.invite.status==='pending'&&ev.invite.to===p);}
+function monthsAhead(n){const [y,m,d]=todayStr().split('-').map(Number);return _ds(new Date(y,m-1+n,d));}
+// Ort des Termins, ersatzweise die Orte der Sub-Events
+function checkPlace(ev){
+  return normSearch(ev.location||(ev.subevents||[]).map(s=>s.location).filter(Boolean).join(' ')).trim();
 }
-function rsvpSectionHtml(){
-  const all=openRsvpItems();
-  if(!all.length) return '';
-  const soon=all.filter(x=>x.days!==null&&x.days<=28);
-  const list=rsvpShowAll?all:soon;
-  const more=all.length-soon.length;
-  const group=(kind,label)=>{
-    const items=list.filter(x=>x.kind===kind);
-    return items.length?`<div class="rsvp-group-label">${label}</div>${items.map(rsvpItemHtml).join('')}`:'';
-  };
-  let html=`<div class="aktuell-section" id="rsvpSection"><div class="aktuell-section-title">${rsvpShowAll?'Offene RSVPs':'RSVP-Fristen · 4 Wochen'}</div><div class="rsvp-list">`;
-  html+=list.length?group('decide','Noch entscheiden')+group('send','Noch absenden')
-    :`<div class="rsvp-empty">Keine RSVP-Fristen in den nächsten 4 Wochen.</div>`;
-  if(rsvpShowAll) html+=`<button type="button" class="rsvp-toggle" data-action="toggleRsvpAll">Nur die nächsten 4 Wochen</button>`;
-  else if(more>0) html+=`<button type="button" class="rsvp-toggle" data-action="toggleRsvpAll">Alle offenen RSVPs (${all.length}) ▾</button>`;
-  return html+`</div></div>`;
+function evCoords(ev){
+  const lat=parseFloat(ev.lat),lon=parseFloat(ev.lon);
+  return Number.isFinite(lat)&&Number.isFinite(lon)?[lat,lon]:null;
+}
+function kmBetween([a,b],[c,d]){
+  const r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;
+  return 12742*Math.asin(Math.sqrt(x));
+}
+function inCity(ev,keys){
+  const place=checkPlace(ev),pos=evCoords(ev);
+  return keys.some(k=>{
+    const c=CITIES[k];
+    if(place&&c.names.some(n=>new RegExp('\\b'+n+'\\b').test(place))) return true;
+    return !!pos&&kmBetween(pos,c.pos)<=NEAR_KM;
+  });
+}
+
+// Welche Buchungen fehlen Person p noch? Gefragt wird nur nach einer Zusage,
+// solange die Buchung nicht „Final" ist, nichts hinterlegt ist und niemand
+// „Schon erledigt" gesagt hat (ev.checksDone).
+function missingBookings(ev,p){
+  if(replyOf(ev,p)!=='zugesagt'||bookingOf(ev,p)==='final') return [];
+  const r=personRange(ev,p);
+  if(!r||r.from<todayStr()) return [];
+  const done=ev.checksDone||{},out=[];
+  const known=!!(checkPlace(ev)||evCoords(ev));
+  const multi=r.from!==r.to;
+  const tr=(ev.transport||{})[p]||{};
+  const an=tr.an||[],ab=tr.ab||[];
+  // Ohne Ort lässt sich nichts beurteilen: dann nur bei mehrtägigen Terminen
+  if(!done['transport:'+p]&&!an.length&&!ab.length&&(known?!inCity(ev,HOME_CITIES):multi)) out.push('transport');
+  // Übernachtung: mehrtägig, oder An- bzw. Abreise an einem anderen Tag
+  const overnight=multi||an.some(l=>l.data&&l.data.date&&l.data.date<r.from)||ab.some(l=>l.data&&l.data.date&&l.data.date>r.to);
+  const hasAccom=(ev.accommodations||[]).some(a=>a&&(a.name||a.addr));
+  if(!done.hotel&&overnight&&!hasAccom&&!inCity(ev,NO_HOTEL_CITIES)) out.push('hotel');
+  return out;
+}
+
+function collectOpenPoints(scope){
+  const today=todayStr(),items=[];
+  const me=currentUser||null;
+  const show=persons=>!me||scope==='all'||persons.includes(me);
+  // Solange die Einladung offen ist, steht der Termin nur dort
+  const held=ev=>invitePendingFor(ev,me);
+  if(me) events.forEach(ev=>{
+    if(invitePendingFor(ev,me)) items.push({kind:'invite',ev,persons:[me],due:evFirstDate(ev)||null});
+  });
+  openRsvpItems().forEach(x=>{
+    if(held(x.ev)||!show(x.persons)) return;
+    items.push({kind:x.kind==='decide'?'rsvp-decide':'rsvp-send',ev:x.ev,persons:x.persons,due:x.ev.rsvpDeadline||evFirstDate(x.ev)||null});
+  });
+  events.forEach(ev=>{
+    if(held(ev)) return;
+    const by={transport:[],hotel:[]};
+    participants(ev).forEach(p=>missingBookings(ev,p).forEach(k=>by[k].push(p)));
+    ['transport','hotel'].forEach(k=>{
+      if(!by[k].length||!show(by[k])) return;
+      const due=by[k].map(p=>personRange(ev,p).from).sort()[0];
+      items.push({kind:k,ev,persons:by[k],due});
+    });
+  });
+  events.forEach(ev=>{
+    if(held(ev)||(evLastDate(ev)||'')<today) return;
+    const add=(t,sub)=>{
+      // RSVP-To-dos stehen schon als „an Gastgeber senden" in der Liste
+      if(!t||t.done||t.kind==='rsvp') return;
+      const persons=t.owner&&t.owner!=='beide'?[t.owner]:participants(ev);
+      if(!persons.length||!show(persons)) return;
+      items.push({kind:'todo',ev,persons,todo:t,sub,due:t.dueDate||(sub&&sub.date)||evFirstDate(ev)||null});
+    };
+    (ev.todos||[]).forEach(t=>add(t,null));
+    (ev.subevents||[]).forEach(s=>(s.todos||[]).forEach(t=>add(t,s)));
+  });
+  return items;
+}
+function opSort(a,b){
+  const k=x=>x.due||'9999-99-99';
+  return k(a).localeCompare(k(b))||(a.ev.title||'').localeCompare(b.ev.title||'');
+}
+function opBadgeCount(){
+  if(!currentUser) return 0;
+  const lim=monthsAhead(2);
+  return collectOpenPoints('mine').filter(x=>x.kind==='invite'||(x.due&&x.due<=lim)).length;
+}
+function updateOpenBadge(){
+  const n=opBadgeCount();
+  ['opBadgeBtn','opBadgeMenu'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(!el) return;
+    el.textContent=n>99?'99+':String(n);
+    el.style.display=n>0?'':'none';
+  });
+  const btn=document.getElementById('hamburgerBtn');
+  if(btn) btn.setAttribute('aria-label',n?`Weitere Ansichten, ${n} offene Punkte`:'Weitere Ansichten');
+  // Zahl auch am App-Symbol, sofern das System es zulässt (installierte Web-App)
+  try{if(navigator.setAppBadge)(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{});}catch(e){}
+}
+
+// Überschneidungen aus Sicht der eingeladenen Person, nur künftige Tage
+function inviteConflicts(ev,p){
+  const today=todayStr(),r=personRange(ev,p)||evRange(ev);
+  return events.map(e=>{
+    if(e.id===ev.id) return null;
+    const ov=personOverlap(ev,e,p,r);
+    return ov&&ov.to>=today?{ev:e,ov}:null;
+  }).filter(Boolean);
+}
+function opDueHtml(x){
+  if(!x.due) return `<div class="rsvp-item-due rsvp-nodue">keine Frist</div>`;
+  const d=daysUntil(x.due);
+  // Eigene Frist (RSVP, To-do) heißt „fällig", sonst zählt der Termin
+  const ownDeadline=(x.kind==='rsvp-decide'||x.kind==='rsvp-send')?!!x.ev.rsvpDeadline:x.kind==='todo'?!!x.todo.dueDate:false;
+  const txt=ownDeadline?rsvpDueText(d):d<0?'läuft':d===0?'heute':d===1?'morgen':`in ${d} Tagen`;
+  const cls=x.kind==='invite'?'rsvp-calm':rsvpUrgency(d);
+  return `<div class="rsvp-item-due ${cls}">${txt}<div class="op-due-date">${fmtDShort(x.due)}</div></div>`;
+}
+function opItemHtml(x,o){
+  o=o||{};
+  const ev=x.ev,id=esc(ev.id),ps=esc(x.persons.join(','));
+  const d=x.due?daysUntil(x.due):null;
+  const urg=x.kind==='invite'?'op-invite from-'+esc(ev.invite.from):(d===null?'':rsvpUrgency(d));
+  const who=x.persons.length>1?'Beide':x.persons[0]!==currentUser?personLabel(x.persons[0]):'';
+  const evDate=fmtDShort(evFirstDate(ev));
+  let cb='',label='',title=esc(ev.title),meta='',extra='',acts='';
+  switch(x.kind){
+    case 'invite':{
+      const inv=ev.invite;
+      // In der Liste steht „Von …" schon über dem Abschnitt
+      const how=inv.via==='switch'?'auf Gemeinsam umgestellt':inv.via==='new'?'neu eingetragen':'Einladung';
+      label=o.compact?`Von ${personLabel(inv.from)} · `+(inv.via==='switch'?'jetzt gemeinsam':inv.via==='new'?'neu':'Einladung'):how;
+      meta=[ev.location?esc(ev.location.split(',')[0]):'',inv.via?`für dich: ${RL_SHORT[replyOf(ev,inv.to)]}`:''].filter(Boolean).join(' · ');
+      const cf=o.compact?[]:inviteConflicts(ev,inv.to);
+      if(cf.length) extra=`<div class="invite-conflict"><div class="invite-conflict-title">Überschneidung (${cf.length})</div>${cf.map(({ev:c,ov})=>`<div class="invite-conflict-item">· ${esc(c.title)} – ${ov.from===ov.to?fmtD(ov.from):fmtD(ov.from)+' – '+fmtD(ov.to)}</div>`).join('')}</div>`;
+      acts=`<button type="button" class="rsvp-act yes" data-action="acceptInvite" data-ev-id="${id}">Teilnehmen</button><button type="button" class="rsvp-act no" data-action="declineInvite" data-ev-id="${id}">Ablehnen</button>`;
+      break;
+    }
+    case 'rsvp-decide':
+      label='RSVP · entscheiden'+(who?' · '+who:'');
+      meta=`Termin ${evDate}`;
+      acts=`<button type="button" class="rsvp-act yes" data-action="quickRsvp" data-val="zugesagt" data-ev-id="${id}" data-persons="${ps}">Zusagen</button><button type="button" class="rsvp-act no" data-action="quickRsvp" data-val="abgesagt" data-ev-id="${id}" data-persons="${ps}">Absagen</button>`;
+      break;
+    case 'rsvp-send':
+      cb=`<button type="button" class="todos-feed-cb rsvp-cb" data-action="markRsvpSent" data-ev-id="${id}" data-persons="${ps}" title="Als an den Gastgeber gesendet abhaken" aria-label="${esc(ev.title)}: als gesendet abhaken"></button>`;
+      label='RSVP · an Gastgeber senden';
+      meta=`Termin ${evDate} · ${esc(rsvpItemWho(ev,'send',x.persons))}`;
+      break;
+    case 'transport':
+    case 'hotel':
+      label=(x.kind==='hotel'?'Unterkunft':'Transport')+(who?' · '+who:'');
+      meta=`${x.kind==='hotel'?'Noch keine Unterkunft':'Noch kein Transport'} hinterlegt – schon erledigt?`;
+      acts=`<button type="button" class="rsvp-act op-done" data-action="checkDone" data-kind="${x.kind}" data-ev-id="${id}" data-persons="${ps}">Schon erledigt</button><button type="button" class="rsvp-act" data-action="openModal" data-ev-id="${id}">Eintragen</button>`;
+      break;
+    case 'todo':
+      cb=`<button type="button" class="todos-feed-cb rsvp-cb" data-action="opToggleTodo" data-ev-id="${id}" data-todo-id="${esc(x.todo.id)}" title="Erledigt" aria-label="${esc(x.todo.text||'To-do')}: erledigt"></button>`;
+      label='To-do'+(x.sub?' · '+esc(x.sub.title||'Sub-Event'):'')+(who?' · '+who:'');
+      title=esc(x.todo.text||'—');
+      meta=esc(ev.title)+(x.todo.dueDate?` · Termin ${evDate}`:'');
+      break;
+  }
+  return `<div class="rsvp-item op-item ${urg}" data-kind="${x.kind}">
+    <div class="rsvp-item-row">
+      ${cb}
+      <div class="rsvp-item-main" data-action="openPreview" data-ev-id="${id}">
+        ${cb?'':`<span class="op-ico">${svgIcon(OP_ICON[x.kind])}</span>`}
+        <div class="rsvp-item-body">
+          <div class="op-label">${label}</div>
+          <div class="rsvp-item-title">${title}</div>
+          <div class="rsvp-item-meta">${meta}</div>
+        </div>
+        ${opDueHtml(x)}
+      </div>
+    </div>
+    ${extra}${acts?`<div class="rsvp-item-actions">${acts}</div>`:''}
+  </div>`;
+}
+function setOpScope(s){
+  opScope=s==='all'?'all':'mine';
+  try{localStorage.setItem(OP_SCOPE_SK,opScope);}catch(e){}
+  renderOffen();renderDetailPane();
+}
+function renderOffen(){
+  const feed=document.getElementById('offenFeed');
+  if(!feed) return;
+  const items=collectOpenPoints(opScope);
+  const of=pred=>items.filter(pred).sort(opSort);
+  const groups=[
+    [currentUser?`Von ${personLabel(otherPerson(currentUser))}`:'Neue gemeinsame Termine',of(x=>x.kind==='invite')],
+    ['Rückmeldungen (RSVP)',of(x=>x.kind==='rsvp-decide'||x.kind==='rsvp-send')],
+    ['Buchungen',of(x=>x.kind==='transport'||x.kind==='hotel')],
+    ['To-dos',of(x=>x.kind==='todo')]
+  ];
+  _offenIds=groups.flatMap(([,l])=>l.map(x=>x.ev.id));
+  let html='<div class="op-head">';
+  if(currentUser) html+=`<div class="seg op-scope" role="group" aria-label="Wessen Punkte">
+      <button type="button" class="seg-btn${opScope==='mine'?' active':''}" data-action="setOpScope" data-val="mine" aria-pressed="${opScope==='mine'}">Meine</button>
+      <button type="button" class="seg-btn${opScope==='all'?' active':''}" data-action="setOpScope" data-val="all" aria-pressed="${opScope==='all'}">Beide</button>
+    </div>`;
+  const n=opBadgeCount();
+  html+=`<div class="op-summary">${items.length} offen${currentUser&&n?` · ${n} bald fällig`:''}</div></div>`;
+  html+=groups.map(([title,list])=>list.length?`<div class="aktuell-section op-section"><div class="aktuell-section-title">${esc(title)}<span class="op-sec-count">${list.length}</span></div><div class="rsvp-list">${list.map(x=>opItemHtml(x)).join('')}</div></div>`:'').join('');
+  if(!items.length) html+=`<div class="aktuell-today-empty" style="margin:20px 0">Alles erledigt – keine offenen Punkte.</div>`;
+  feed.innerHTML=html;
+}
+// Aktuell: die dringendsten fünf Punkte der angemeldeten Person
+function offenCompactHtml(){
+  const items=collectOpenPoints('mine');
+  if(!items.length) return '';
+  const top=items.slice().sort((a,b)=>(a.kind==='invite'?0:1)-(b.kind==='invite'?0:1)||opSort(a,b)).slice(0,5);
+  const n=opBadgeCount();
+  return `<div class="aktuell-section" id="offenSection"><div class="aktuell-section-title">Offene Punkte${n?`<span class="invite-badge-inline op-title-badge">${n}</span>`:''}</div><div class="rsvp-list">
+    ${top.map(x=>opItemHtml(x,{compact:true})).join('')}
+    <button type="button" class="rsvp-toggle" data-action="switchTab" data-tab="offen">${items.length>top.length?`Alle offenen Punkte (${items.length})`:'Zur Liste'} ›</button>
+  </div></div>`;
+}
+
+// „Schon erledigt": Frage nach Transport bzw. Unterkunft dauerhaft ausblenden,
+// auch wenn nichts eingetragen wird. Unterkunft gilt für den ganzen Termin.
+async function markCheckDone(evId,kind,persons,undo){
+  if(!syncGuard()) return;
+  const ev=events.find(e=>e.id===evId);if(!ev||!persons.length) return;
+  const next=JSON.parse(JSON.stringify(ev));
+  const cd=Object.assign({},next.checksDone||{});
+  (kind==='hotel'?['hotel']:persons.map(p=>'transport:'+p)).forEach(k=>{if(undo) delete cd[k]; else cd[k]=true;});
+  next.checksDone=cd;
+  next.updatedAt=new Date().toISOString();
+  if(!await persistEvent(next)){await reloadFromSupabase();return;}
+  replaceEvent(next);saveData();
+  const what=kind==='hotel'?'Unterkunft':'Transport';
+  const who=persons.length>1?'beide':personLabel(persons[0]);
+  logActivity('edit',ev.title,undo?`${what}: doch noch offen (${who})`:`${what}: als erledigt markiert (${who})`,ev.id);
+  if(!undo) showToast(`${what} als erledigt markiert`,{label:'Rückgängig',fn:()=>markCheckDone(evId,kind,persons,true)});
+}
+async function opToggleTodo(evId,todoId){
+  if(await toggleTodo(evId,todoId)) showToast('To-do erledigt',{label:'Rückgängig',fn:()=>toggleTodo(evId,todoId)});
 }
 
 // ── AKTUELL ────────────────────────────────────────────────────────────
@@ -1762,8 +1955,8 @@ function renderAktuell(){
       </div></div>`;
   }
 
-  // Offene RSVPs: Fristen der nächsten 4 Wochen, aufklappbar auf alle
-  html+=rsvpSectionHtml();
+  // Offene Punkte: die dringendsten fünf, darunter der Weg zur ganzen Liste
+  html+=offenCompactHtml();
 
   // Updates — die letzten 10 Einträge
   const recentActs=visibleActivity().slice(0,10);
@@ -1777,8 +1970,8 @@ function renderAktuell(){
 
 // ── FILTER (Dropdowns) ────────────────────────────────────────────────
 // Status und Wer sind Mehrfachauswahl, der Zeitraum eine Einfachauswahl.
-// Die Leisten in „Alle Termine“ und „To-dos“ teilen sich denselben Zustand;
-// Status und Wer wirken wie bisher auch auf Kalender und Aktuell.
+// Die Leiste steht in „Alle Termine“; Status und Wer wirken wie bisher auch
+// auf Kalender und Aktuell.
 const TIME_OPTS=[['all','Alle'],['upcoming','Anstehend'],['past','Vergangen']];
 const STATUS_OPTS=[['r-blocker','Blocker'],['r-ausstehend','Ausstehend'],['r-zugesagt','Zugesagt'],['r-abgesagt','Abgesagt'],['b-teilweise','Teilweise gebucht'],['b-final','Final']];
 const OWNER_OPTS=[['gemeinsam','Gemeinsam'],['toja','Toja'],['johann','Johann']];
@@ -1815,7 +2008,7 @@ function filterBarHtml(scope){
   return html;
 }
 function renderFilterBars(){
-  ['overview','todos'].forEach(sc=>{const c=document.getElementById(sc+'Filters');if(c)c.innerHTML=filterBarHtml(sc);});
+  const c=document.getElementById('overviewFilters');if(c)c.innerHTML=filterBarHtml('overview');
 }
 function toggleFdd(id,e){
   e.stopPropagation();
@@ -1827,7 +2020,6 @@ function afterFilterChange(){
   renderAll();
   try{if(document.getElementById('view-calendar').classList.contains('active'))renderCal();}catch(e){console.warn('[nous] renderCal fehlgeschlagen',e);}
   try{if(document.getElementById('view-aktuell').classList.contains('active'))renderAktuell();}catch(e){console.warn('[nous] renderAktuell fehlgeschlagen',e);}
-  try{if(document.getElementById('view-todos').classList.contains('active'))renderTodos();}catch(e){console.warn('[nous] renderTodos fehlgeschlagen',e);}
   renderFilterBars();
   renderDetailPane();
 }
@@ -2673,8 +2865,8 @@ function renderCard(e,opts){
 
 // TOGGLE TODO IN CARD
 async function toggleTodo(evId,todoId){
-  if(!syncGuard()) return;
-  const ev=events.find(e=>e.id===evId);if(!ev)return;
+  if(!syncGuard()) return false;
+  const ev=events.find(e=>e.id===evId);if(!ev)return false;
   let todo=(ev.todos||[]).find(t=>t.id===todoId);
   if(!todo){
     for(const sub of (ev.subevents||[])){
@@ -2682,7 +2874,7 @@ async function toggleTodo(evId,todoId){
       if(todo) break;
     }
   }
-  if(!todo) return;
+  if(!todo) return false;
   todo.done=!todo.done;
   // RSVP-To-do abgehakt = Rückmeldung an den Gastgeber ist verschickt
   if(todo.kind==='rsvp'){
@@ -2692,8 +2884,9 @@ async function toggleTodo(evId,todoId){
   saveData();
   // Erst übertragen, dann protokollieren: sonst meldet das Protokoll eine
   // Änderung, die beim anderen nie angekommen ist.
-  if(!await persistEvent(ev)){await reloadFromSupabase();return;}
+  if(!await persistEvent(ev)){await reloadFromSupabase();return false;}
   logActivity('todo',ev.title,`To-do ${todo.done?'erledigt':'wieder geöffnet'}: „${todo.text}"`,ev.id);
+  return true;
 }
 
 // CALENDAR
@@ -3041,6 +3234,7 @@ function renderDetailPane(){
       markActiveEvent(null);return;
     }
   }
+  if(!st&&currentTab==='offen'&&_offenIds.length) st={mode:'event',id:_offenIds[0],back:null};
   if(!st){const n=nextUpcomingEvent();if(n) st={mode:'event',id:n.id,back:null,auto:true};}
   if(!st){
     pane.innerHTML=`<div class="dp-empty"><div class="dp-empty-icon">${svgIcon('calendar')}</div>Termin auswählen, um die Details hier zu sehen.</div>`;
@@ -3381,122 +3575,72 @@ async function deletePayment(id){
   renderEverything();
 }
 
-// INVITATIONS
-function updateInviteBadge(){
-  if(!currentUser) return;
-  const count=events.filter(e=>e.invite&&e.invite.to===currentUser&&e.invite.status==='pending').length;
-  const btn=document.getElementById('inviteBadgeBtn');
-  const menu=document.getElementById('inviteBadgeMenu');
-  [btn,menu].forEach(el=>{
-    if(!el) return;
-    el.textContent=count;
-    el.style.display=count>0?'':'none';
-  });
-  // Offene To-dos bevorstehender Termine im ☰-Menü
-  const today=todayStr();
-  const openTodos=events.filter(e=>(evLastDate(e)||'')>=today).reduce((n,e)=>n+allTodos(e).filter(t=>!t.done).length,0);
-  const tc=document.getElementById('todoCountMenu');
-  if(tc) tc.textContent=openTodos?String(openTodos):'';
-}
-
-function renderInvites(){
-  const feed=document.getElementById('invitesFeed');
-  if(!feed) return;
-  if(!currentUser){feed.innerHTML='<div class="aktuell-today-empty" style="margin:20px 0">Nicht angemeldet</div>';return;}
-  const mine=events.filter(e=>e.invite&&e.invite.to===currentUser);
-  if(!mine.length){feed.innerHTML='<div class="aktuell-today-empty" style="margin:20px 0">Keine Einladungen vorhanden</div>';return;}
-  // Split pending / answered
-  const pending=mine.filter(e=>e.invite.status==='pending');
-  const answered=mine.filter(e=>e.invite.status!=='pending');
-  function inviteCard(ev){
-    const inv=ev.invite;
-    const fromName=inv.from==='toja'?'Toja':'Johann';
-    const ds=ev.multiday?`${fmtD(ev.dateFrom)} – ${fmtD(ev.dateTo)}`:fmtD(ev.date);
-    // Konfliktprüfung aus Sicht der eingeladenen Person: es zählen nur Tage, an
-    // denen sie bei beiden Terminen anwesend wäre — und nur solche in der Zukunft.
-    const today=todayStr();
-    const inviteeRange=personRange(ev,currentUser)||evRange(ev);
-    const conflicts=events.map(e=>{
-      if(e.id===ev.id) return null;
-      const ov=personOverlap(ev,e,currentUser,inviteeRange);
-      return (ov&&ov.to>=today)?{ev:e,ov}:null;
-    }).filter(Boolean);
-    const conflictHtml=conflicts.length?`<div class="invite-conflict">
-      <div class="invite-conflict-title">Terminierungskonflikt (${conflicts.length})</div>
-      ${conflicts.map(({ev:c,ov})=>`<div class="invite-conflict-item">· ${esc(c.title)} – ${ov.from===ov.to?fmtD(ov.from):fmtD(ov.from)+' – '+fmtD(ov.to)}</div>`).join('')}
-    </div>`:'';
-    if(inv.status==='accepted'){
-      return `<div class="invite-card">
-        <div class="invite-card-from from-${inv.from}">${fromName} hat eingeladen</div>
-        <div class="invite-card-title">${esc(ev.title)}</div>
-        <div class="invite-card-meta">${ds}${ev.location?' · '+esc(ev.location):''}</div>
-        <div class="invite-status-accepted">✓ Angenommen</div>
-      </div>`;
-    }
-    if(inv.status==='declined'){
-      return `<div class="invite-card" style="opacity:0.6">
-        <div class="invite-card-from from-${inv.from}">${fromName} hat eingeladen</div>
-        <div class="invite-card-title">${esc(ev.title)}</div>
-        <div class="invite-card-meta">${ds}</div>
-        <div class="invite-status-declined">Abgelehnt</div>
-      </div>`;
-    }
-    return `<div class="invite-card">
-      <div class="invite-card-from from-${inv.from}">${fromName} hat eingeladen</div>
-      <div class="invite-card-title">${esc(ev.title)}</div>
-      <div class="invite-card-meta">${ds}${ev.location?' · '+esc(ev.location):''}</div>
-      ${conflictHtml}
-      <div class="invite-btns">
-        <button class="invite-btn-accept" data-action="acceptInvite" data-ev-id="${ev.id}">Teilnehmen</button>
-        <button class="invite-btn-decline" data-action="declineInvite" data-ev-id="${ev.id}">Ablehnen</button>
-      </div>
-    </div>`;
+// EINLADUNGEN
+// Trägt eine Person einen gemeinsamen Termin ein oder stellt einen eigenen auf
+// Gemeinsam um, landet er bei der anderen unter „Offene Punkte":
+// ev.invite={from,to,status:'pending'|'accepted'|'declined',via:'new'|'switch',at}.
+// Einladungen ohne via stammen aus der Vorversion (Schalter „… einladen"):
+// Der Termin bleibt dort bis zur Annahme ein eigener.
+function nextInvite(existing,ev){
+  const prev=(existing&&existing.invite)||null;
+  const other=otherPerson(currentUser);
+  if((ev.owner||'gemeinsam')==='gemeinsam'){
+    const becameShared=!existing||(existing.owner||'gemeinsam')!=='gemeinsam';
+    // Wer schon als abgesagt eingetragen ist, muss nichts mehr entscheiden
+    if(becameShared&&other&&replyOf(ev,other)!=='abgesagt')
+      return {from:currentUser,to:other,status:'pending',via:existing?'switch':'new',at:new Date().toISOString()};
+    return prev;
   }
-  let html='';
-  if(pending.length) html+=pending.map(inviteCard).join('');
-  if(answered.length) html+=`<div style="font-size:0.7rem;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:0.07em;margin:14px 0 6px">Beantwortet</div>`+answered.map(inviteCard).join('');
-  feed.innerHTML=html;
+  return prev&&prev.status==='pending'&&!prev.via&&existing&&existing.owner===ev.owner?prev:null;
 }
-
-function openInvites(){closeHamburger();switchTab('invites');}
-
-async function acceptInvite(id){
+// Teilnehmen: Die Rückmeldung bleibt, wie die andere Person sie eingetragen
+// hat. Ablehnen: Die eigene Rückmeldung wird „Abgesagt".
+async function answerInvite(id,accept){
   if(!syncGuard()) return;
   const ev=events.find(e=>e.id===id);
-  if(!ev||!ev.invite) return;
-  ev.invite.status='accepted';
-  // Upgrade to gemeinsam
-  if(ev.owner==='toja'||ev.owner==='johann'){
-    // Die eingeladene Person übernimmt die Rückmeldung des Inhabers; gebucht
-    // hat sie selbst noch nichts.
-    const from=ev.owner,to=from==='toja'?'johann':'toja';
-    const r=replyOf(ev,from),b=bookingOf(ev,from);
-    ev.reply={[from]:r,[to]:r};
-    ev.booking={[from]:b,[to]:'offen'};
-    ev.owner='gemeinsam';
-    ev.statusToja=legacyStatusFrom(ev.reply.toja,ev.booking.toja);
-    ev.statusJohann=legacyStatusFrom(ev.reply.johann,ev.booking.johann);
-    ev.status=ev.statusToja;
+  if(!ev||!ev.invite||ev.invite.status!=='pending') return;
+  const me=ev.invite.to;
+  const next=JSON.parse(JSON.stringify(ev));
+  next.invite.status=accept?'accepted':'declined';
+  next.invite.answeredAt=new Date().toISOString();
+  let detail;
+  if((next.owner||'gemeinsam')!=='gemeinsam'){
+    if(accept){
+      // Vorversion: Die eingeladene Person übernimmt die Rückmeldung des
+      // Inhabers; gebucht hat sie selbst noch nichts.
+      const from=next.owner,to=otherPerson(from);
+      const r=replyOf(ev,from),b=bookingOf(ev,from);
+      next.reply={[from]:r,[to]:r};
+      next.booking={[from]:b,[to]:'offen'};
+      next.owner='gemeinsam';
+      Object.assign(next,legacyStatusFields('gemeinsam',next.reply,next.booking));
+    }
+    detail=accept?'Einladung angenommen – Termin jetzt Gemeinsam':'Einladung abgelehnt';
+  } else if(accept){
+    detail=`${personLabel(me)} nimmt teil`;
+  } else {
+    const reply={},booking={};
+    PERSONS.forEach(p=>{reply[p]=replyOf(ev,p);booking[p]=bookingOf(ev,p);});
+    reply[me]='abgesagt';
+    Object.assign(next,legacyStatusFields('gemeinsam',reply,booking),{reply,booking});
+    detail=`${personLabel(me)} nimmt nicht teil · Rückmeldung: Abgesagt`;
   }
-  saveData();
-  if(!await persistEvent(ev)){await reloadFromSupabase();return;}
-  logActivity('edit',ev.title,`Einladung angenommen – Termin jetzt Gemeinsam`,ev.id);
-  showToast('Einladung angenommen');
-  renderInvites();
-  updateInviteBadge();
+  next.sequence=(ev.sequence||0)+1;
+  next.updatedAt=new Date().toISOString();
+  if(!await persistEvent(next)){await reloadFromSupabase();return;}
+  replaceEvent(next);saveData();
+  logActivity('edit',ev.title,detail,ev.id);
+  showToast(accept?'Teilnahme bestätigt':'Abgelehnt – für dich abgesagt',{label:'Rückgängig',fn:()=>restoreEvent(ev,'Antwort auf die Einladung zurückgenommen')});
 }
-
-async function declineInvite(id){
+function acceptInvite(id){return answerInvite(id,true);}
+function declineInvite(id){return answerInvite(id,false);}
+// Stellt einen früheren Stand wieder her (für „Rückgängig")
+async function restoreEvent(snap,detail){
   if(!syncGuard()) return;
-  const ev=events.find(e=>e.id===id);
-  if(!ev||!ev.invite) return;
-  ev.invite.status='declined';
-  saveData();
-  if(!await persistEvent(ev)){await reloadFromSupabase();return;}
-  logActivity('edit',ev.title,'Einladung abgelehnt',ev.id);
-  showToast('Einladung abgelehnt');
-  renderInvites();
-  updateInviteBadge();
+  const back=Object.assign(JSON.parse(JSON.stringify(snap)),{sequence:((events.find(e=>e.id===snap.id)||snap).sequence||0)+1,updatedAt:new Date().toISOString()});
+  if(!await persistEvent(back)){await reloadFromSupabase();return;}
+  replaceEvent(back);saveData();
+  if(detail) logActivity('edit',snap.title,detail,snap.id);
 }
 
 // MODAL
@@ -3535,7 +3679,6 @@ function resetForm(){
   document.getElementById('accomContainer').innerHTML='';
   document.getElementById('expensesContainer').innerHTML='';
   updateExpensesSummary();
-  const fInvite=document.getElementById('f_invite');if(fInvite){fInvite.checked=false;fInvite.disabled=false;}
   const fSplit=document.getElementById('f_splitDates');if(fSplit)fSplit.checked=false;
   PERSONS.forEach(p=>['f_from_','f_to_'].forEach(pre=>{const el=document.getElementById(pre+p);if(el)el.value='';}));
   togglePerPersonDates();
@@ -3604,12 +3747,6 @@ function populateForm(ev){
       if(t) t.value=on?pd[p].to:'';
     });
     togglePerPersonDates();
-  }
-  // Populate invite state
-  const fInvite=document.getElementById('f_invite');
-  if(fInvite){
-    fInvite.checked=!!(ev.invite&&(ev.invite.status==='pending'||ev.invite.status==='accepted'));
-    fInvite.disabled=!!(ev.invite&&ev.invite.status==='accepted');
   }
   if(ev.subevents&&ev.subevents.length)ev.subevents.forEach(s=>addSub(s));
   if(ev.todos&&ev.todos.length)ev.todos.forEach(t=>addTodo('todosContainer',t));
@@ -3824,16 +3961,6 @@ function syncOwnerRestrictions(){
   // Update existing todo selects in the main form
   document.querySelectorAll('#todosContainer .todo-owner-select').forEach(sel=>restrictTodoSelect(sel,owner));
   updatePerPersonVisibility();
-  // Show/hide invite section (only for single-owner events)
-  const inviteSec=document.getElementById('inviteSection');
-  const inviteLabel=document.getElementById('inviteLabel');
-  if(inviteSec){
-    inviteSec.style.display=owner==='gemeinsam'?'none':'';
-    if(inviteLabel){
-      const other=owner==='toja'?'Johann':'Toja';
-      inviteLabel.textContent=`${other} einladen`;
-    }
-  }
 }
 
 function restrictTodoSelect(sel,owner){
@@ -4700,23 +4827,11 @@ async function saveEvent(){
   };
   if(isM){ev.dateFrom=dateFrom;ev.dateTo=dateTo;ev.personDates=personDates;}
   else{ev.date=dateFrom;ev.time=document.getElementById('f_time').value;ev.timeEnd=document.getElementById('f_timeEnd')?.value||'';ev.personDates=null;}
-  // Invite handling
-  const fInvite=document.getElementById('f_invite');
-  const inviteChecked=fInvite&&fInvite.checked&&ev.owner!=='gemeinsam';
-  if(inviteChecked){
-    const other=ev.owner==='toja'?'johann':'toja';
-    const existingInvite=existing&&existing.invite;
-    // Don't reset an already accepted invite when editing
-    if(existingInvite&&existingInvite.status==='accepted'){
-      ev.invite=existingInvite;
-    } else {
-      ev.invite={from:ev.owner,to:other,status:'pending'};
-    }
-  } else if(existing&&existing.invite&&existing.invite.status==='accepted'){
-    ev.invite=existing.invite; // preserve accepted invites even if checkbox unchecked
-  } else {
-    ev.invite=null;
-  }
+  // Neu als Gemeinsam eingetragen oder darauf umgestellt: Die andere Person
+  // findet den Termin unter „Offene Punkte" (siehe nextInvite).
+  ev.invite=nextInvite(existing,ev);
+  // „Schon erledigt" bei Transport/Unterkunft bleibt beim Bearbeiten erhalten
+  if(existing&&existing.checksDone) ev.checksDone=existing.checksDone;
   // Erst zum Server schreiben. Scheitert das, bleibt das Formular offen und die
   // Eingabe erhalten — bisher meldete die App Erfolg, auch wenn nichts ankam.
   const ok=await persistEvent(ev);
@@ -5355,7 +5470,6 @@ document.addEventListener('click', e=>{
     case 'toggleUserMenu': toggleUserMenu(e); break;
     case 'openMenuView': openMenuView(t.dataset.tab); break;
     case 'openNewModal': openModal();closeHamburger(); break;
-    case 'openInvites': openInvites(); break;
     case 'openPwModal': openPwModal(false);closeUserMenu(); break;
     case 'forgotPassword': forgotPassword(); break;
     case 'signOut': signOut(); break;
@@ -5397,7 +5511,9 @@ document.addEventListener('click', e=>{
     case 'rsvpAnswer': case 'rsvpScope': rsvpDialogAction(a,t); break;
     case 'rsvpCancel': closeRsvpDialog(false); break;
     case 'rsvpConfirm': rsvpConfirm(); break;
-    case 'toggleRsvpAll': toggleRsvpAll(); break;
+    case 'checkDone': markCheckDone(t.dataset.evId,t.dataset.kind,(t.dataset.persons||'').split(',').filter(Boolean)); break;
+    case 'opToggleTodo': e.stopPropagation(); opToggleTodo(t.dataset.evId,t.dataset.todoId); break;
+    case 'setOpScope': setOpScope(t.dataset.val); break;
     case 'openConflictDay': openConflictDay(t.dataset.date); break;
     case 'paneBack': paneBack(); break;
     case 'markRsvpSent': setRsvpSent(t.dataset.evId,(t.dataset.persons||'').split(',').filter(Boolean),true); break;
@@ -5428,10 +5544,6 @@ document.addEventListener('click', e=>{
     case 'addLeg': addLeg(t.dataset.person,t.dataset.dir); break;
     case 'copyDirLegs': copyDirLegs(t.dataset.toPerson,t.dataset.toDir,t.dataset.fromPerson,t.dataset.fromDir); break;
     // Todo interactions
-    case 'toggleTodoFeed':
-      e.stopPropagation();
-      toggleTodo(t.dataset.evId,t.dataset.todoId);
-      break;
     case 'toggleTodoCard':
       e.stopPropagation();
       toggleTodo(t.dataset.evId,t.dataset.todoId);
@@ -5446,7 +5558,7 @@ document.addEventListener('click', e=>{
     case 'delEvent': delEvent(t.dataset.evId); break;
     // Calendar
     case 'showCalDay': showCalDay(t.dataset.day); break;
-    // Invites
+    // Einladungen (Offene Punkte)
     case 'acceptInvite': acceptInvite(t.dataset.evId); break;
     case 'declineInvite': declineInvite(t.dataset.evId); break;
     // Remove-self
