@@ -25,11 +25,14 @@
 <title>Nous — Gemeinsame Planung</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;500;600;700&display=swap" rel="stylesheet" crossorigin="anonymous">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous"/>
+<!-- Fremdbibliotheken immer mit exakter Version laden: Eine Angabe wie @3 liefert
+     nach jedem neuen Release eine andere Datei, deren Prüfsumme (integrity) dann
+     nicht mehr passt – der Browser blockiert die Datei stillschweigend. -->
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.103.3/dist/umd/supabase.js" integrity="sha384-hCWGwlkWlatZlBB+xRL7caQ0wei4AIvA80dQT3CEhafaMinAJQdfdb99y48Oai+Q" crossorigin="anonymous"></script>
-<link href="https://cdn.jsdelivr.net/npm/quill@2/dist/quill.snow.css" rel="stylesheet" integrity="sha384-ecIckRi4QlKYya/FQUbBUjS4qp65jF/J87Guw5uzTbO1C1Jfa/6kYmd6dXUF6D7i" crossorigin="anonymous">
-<script src="https://cdn.jsdelivr.net/npm/quill@2/dist/quill.js" integrity="sha384-utBUCeG4SYaCm4m7GQZYr8Hy8Fpy3V4KGjBZaf4WTKOcwhCYpt/0PfeEe3HNlwx8" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js" integrity="sha384-lExbHoPFNjOW+xMze1tJWzpODN3bi/yx3zhbwRoZWaIYxjl89HxJcI2BxPTNa9M7" crossorigin="anonymous"></script>
+<link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" integrity="sha384-ecIckRi4QlKYya/FQUbBUjS4qp65jF/J87Guw5uzTbO1C1Jfa/6kYmd6dXUF6D7i" crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js" integrity="sha384-utBUCeG4SYaCm4m7GQZYr8Hy8Fpy3V4KGjBZaf4WTKOcwhCYpt/0PfeEe3HNlwx8" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -414,6 +417,10 @@ textarea{resize:vertical;min-height:64px}
 #f_notes_editor .ql-editor.ql-blank::before{color:var(--text3);font-style:normal}
 .pv-notes-html h1,.pv-notes-html h2{font-size:1rem;font-weight:700;margin:4px 0}
 .pv-notes-html ul,.pv-notes-html ol{padding-left:18px;margin:4px 0}
+/* Quill blendet Listenpunkte aus und zeichnet sie selbst (data-list); gespeichert wird
+   aber schlichtes <ul>/<ol>, deshalb hier die normalen Aufzählungszeichen */
+.pv-notes-html li{list-style-type:disc;padding-left:2px}
+.pv-notes-html ol>li{list-style-type:decimal}
 .pv-notes-html p{margin:2px 0}
 .form-section{background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:10px}
 .form-section-title{font-size:0.71rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;display:flex;align-items:center;gap:6px}
@@ -1283,29 +1290,22 @@ body{padding-bottom:calc(20px + var(--sab))}
         <input type="date" id="f_rsvpDeadline">
       </div>
 
-      <!-- Status je Person: Rückmeldung gegenüber dem Gastgeber + interner Buchungsstand -->
+      <!-- Ein Status je Person: bis zur Zusage die Rückmeldung, danach der Buchungsstand -->
       <div id="statusRows">
         <div class="status-row" id="statusRow_toja">
           <div class="status-row-head">
             <span class="status-row-name" style="color:var(--toja-color)">Toja</span>
             <button type="button" class="btn-secondary status-copy" data-action="copyStatusToOther" data-source="toja" title="Auch für Johann übernehmen">→ Johann</button>
           </div>
-          <div class="form-row">
-            <div class="form-group"><label>Rückmeldung</label>
-              <select id="f_reply_toja" class="f-reply" data-person="toja" data-action="replyChanged">
-                <option value="blocker">Blocker</option>
-                <option value="ausstehend">Ausstehend</option>
-                <option value="zugesagt">Zugesagt</option>
-                <option value="abgesagt">Abgesagt</option>
-              </select>
-            </div>
-            <div class="form-group"><label>Buchung</label>
-              <select id="f_booking_toja" class="f-booking">
-                <option value="offen">Offen</option>
-                <option value="teilweise">Teilweise gebucht</option>
-                <option value="final">Final</option>
-              </select>
-            </div>
+          <div class="form-group" style="margin-bottom:0"><label for="f_status_toja">Status</label>
+            <select id="f_status_toja" class="f-status" data-person="toja" data-action="replyChanged">
+              <option value="blocker">Blocker</option>
+              <option value="ausstehend">Ausstehend</option>
+              <option value="zugesagt">Zugesagt</option>
+              <option value="teilweise">Teilweise gebucht</option>
+              <option value="final">Final</option>
+              <option value="abgesagt">Abgesagt</option>
+            </select>
           </div>
         </div>
         <div class="status-row" id="statusRow_johann">
@@ -1313,22 +1313,15 @@ body{padding-bottom:calc(20px + var(--sab))}
             <span class="status-row-name" style="color:var(--johann-color)">Johann</span>
             <button type="button" class="btn-secondary status-copy" data-action="copyStatusToOther" data-source="johann" title="Auch für Toja übernehmen">→ Toja</button>
           </div>
-          <div class="form-row">
-            <div class="form-group"><label>Rückmeldung</label>
-              <select id="f_reply_johann" class="f-reply" data-person="johann" data-action="replyChanged">
-                <option value="blocker">Blocker</option>
-                <option value="ausstehend">Ausstehend</option>
-                <option value="zugesagt">Zugesagt</option>
-                <option value="abgesagt">Abgesagt</option>
-              </select>
-            </div>
-            <div class="form-group"><label>Buchung</label>
-              <select id="f_booking_johann" class="f-booking">
-                <option value="offen">Offen</option>
-                <option value="teilweise">Teilweise gebucht</option>
-                <option value="final">Final</option>
-              </select>
-            </div>
+          <div class="form-group" style="margin-bottom:0"><label for="f_status_johann">Status</label>
+            <select id="f_status_johann" class="f-status" data-person="johann" data-action="replyChanged">
+              <option value="blocker">Blocker</option>
+              <option value="ausstehend">Ausstehend</option>
+              <option value="zugesagt">Zugesagt</option>
+              <option value="teilweise">Teilweise gebucht</option>
+              <option value="final">Final</option>
+              <option value="abgesagt">Abgesagt</option>
+            </select>
           </div>
         </div>
       </div>

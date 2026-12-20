@@ -78,11 +78,15 @@ const PERSONS=['toja','johann'], DIRS=['an','ab'];
 // alten Felder schreibt die App weiter mit, damit ein Gerät, das noch die
 // vorige Version geladen hat, bis zum Neuladen etwas Sinnvolles anzeigt.
 const RL={blocker:'Blocker',ausstehend:'Rückmeldung ausstehend',zugesagt:'Zugesagt',abgesagt:'Abgesagt'};
-const RL_SHORT={blocker:'Blocker',ausstehend:'Ausstehend',zugesagt:'Zugesagt',abgesagt:'Abgesagt'};
 const BL={offen:'Offen',teilweise:'Teilweise gebucht',final:'Final'};
-const RC={blocker:'sb-blocker',ausstehend:'sb-ausstehend',zugesagt:'sb-zugesagt',abgesagt:'sb-abgesagt'};
-const BC={offen:'sb-offen',teilweise:'sb-teilweise',final:'sb-final'};
 const OPEN_REPLIES=new Set(['blocker','ausstehend']);
+// Angezeigt wird je Person genau ein Status: bis zur Zusage die Rückmeldung,
+// danach der Buchungsstand. „Zugesagt“ heißt also: zugesagt, noch nichts
+// gebucht. Gespeichert bleiben Rückmeldung und Buchung getrennt.
+const STL={blocker:'Blocker',ausstehend:'Ausstehend',zugesagt:'Zugesagt',teilweise:'Teilweise gebucht',final:'Final',abgesagt:'Abgesagt'};
+const STC={blocker:'sb-blocker',ausstehend:'sb-ausstehend',zugesagt:'sb-zugesagt',teilweise:'sb-teilweise',final:'sb-final',abgesagt:'sb-abgesagt'};
+function combinedStatus(r,b){return r==='zugesagt'&&(b==='teilweise'||b==='final')?b:r;}
+function splitStatus(s){return (s==='teilweise'||s==='final')?{reply:'zugesagt',booking:s}:{reply:RL[s]?s:'ausstehend',booking:'offen'};}
 function participants(ev){
   const o=(ev&&ev.owner)||'gemeinsam';
   return o==='gemeinsam'?PERSONS.slice():(PERSONS.includes(o)?[o]:[]);
@@ -111,6 +115,7 @@ function legacyStatusFrom(r,b){
   if(r==='zugesagt') return b==='final'?'final':b==='teilweise'?'teilweise':'zugesagt';
   return 'save';
 }
+function statusOf(ev,p){return combinedStatus(replyOf(ev,p),bookingOf(ev,p));}
 function isDeclined(ev,p){return replyOf(ev,p)==='abgesagt';}
 function activeParticipants(ev){return participants(ev).filter(p=>!isDeclined(ev,p));}
 function fullyDeclined(ev){const ps=participants(ev);return ps.length>0&&ps.every(p=>isDeclined(ev,p));}
@@ -143,32 +148,19 @@ function cardStatusClass(ev){
   if(r==='abgesagt') return 's-abgesagt';
   return b==='final'?'s-final':b==='teilweise'?'s-teilweise':'s-zugesagt';
 }
-function stateBadges(r,b,small){
-  const st=small?' style="font-size:0.6rem"':'';
-  return `<span class="status-badge ${RC[r]}"${st}>${RL_SHORT[r]}</span>`+
-    (r==='zugesagt'&&b!=='offen'?`<span class="status-badge ${BC[b]}"${st}>${BL[b]}</span>`:'');
-}
-// Gleicher Stand für alle: eine Anzeige. Sonst je Person eine Zeile.
+// Gleicher Status für alle: ein Badge. Sonst je Person eines (T:/J:).
 function statusBadgesHtml(ev){
   const ps=participants(ev);
   if(!ps.length) return '';
-  const same=ps.every(p=>replyOf(ev,p)===replyOf(ev,ps[0])&&bookingOf(ev,p)===bookingOf(ev,ps[0]));
-  if(ps.length<2||same) return stateBadges(replyOf(ev,ps[0]),bookingOf(ev,ps[0]));
-  return ps.map(p=>{
-    const r=replyOf(ev,p),b=bookingOf(ev,p);
-    const cls=r==='zugesagt'&&b!=='offen'?BC[b]:RC[r];
-    const txt=RL_SHORT[r]+(r==='zugesagt'&&b!=='offen'?' · '+BL[b]:'');
-    return `<span class="status-badge ${cls}" style="font-size:0.6rem">${p==='toja'?'T':'J'}: ${txt}</span>`;
-  }).join('');
+  const st=ps.map(p=>statusOf(ev,p));
+  if(new Set(st).size===1) return `<span class="status-badge ${STC[st[0]]}">${STL[st[0]]}</span>`;
+  return ps.map((p,i)=>`<span class="status-badge ${STC[st[i]]}" style="font-size:0.6rem">${p==='toja'?'T':'J'}: ${STL[st[i]]}</span>`).join('');
 }
-// Filterchips: r-… prüft die Rückmeldung, b-… den Buchungsstand (je Person)
+// Statusfilter: trifft zu, wenn eine beteiligte Person diesen Status hat
 function matchesStatusFilter(ev){
   if(!activeStatusFilters.size) return true;
   const ps=participants(ev);
-  return [...activeStatusFilters].some(f=>{
-    const [kind,val]=f.split('-');
-    return ps.some(p=>kind==='r'?replyOf(ev,p)===val:(replyOf(ev,p)!=='abgesagt'&&bookingOf(ev,p)===val));
-  });
+  return ps.some(p=>activeStatusFilters.has(statusOf(ev,p)));
 }
 
 // ── RSVP ───────────────────────────────────────────────────────────────
@@ -366,8 +358,19 @@ function navLink(addr,label,extraClass=''){
   const safeAttr=addr.replace(/"/g,'&quot;');
   return `<span class="nav-btn-loc${extraClass?' '+extraClass:''}" data-action="openNav" data-addr="${safeAttr}">${esc(label||addr)}</span>`;
 }
+// Ohne Quill (offline, CDN gestört) ein schlichtes Textfeld, damit das
+// Formular trotzdem funktioniert und Notizen nicht verloren gehen.
+let notesPlain=null;
 function initQuill(){
-  if(notesQuill) return;
+  if(notesQuill||notesPlain) return;
+  if(typeof Quill==='undefined'){
+    const box=document.getElementById('f_notes_editor');
+    if(!box) return;
+    console.warn('[nous] Quill nicht geladen – Notizen als einfaches Textfeld');
+    box.innerHTML='<textarea id="f_notes_plain" placeholder="Weitere Infos…" style="width:100%;min-height:96px"></textarea>';
+    notesPlain=box.firstChild;
+    return;
+  }
   notesQuill=new Quill('#f_notes_editor',{
     theme:'snow',
     placeholder:'Weitere Infos…',
@@ -385,9 +388,28 @@ const NOTES_PURIFY_CFG={
 };
 function sanitizeNotes(html){
   if(!html||!html.trim()) return '';
-  // Fail-closed: if DOMPurify failed to load, refuse to render/store the HTML
-  if(typeof DOMPurify==='undefined') return '';
+  // Fail-closed: Fehlt DOMPurify (Netz, Prüfsumme), wird kein HTML übernommen –
+  // wohl aber der reine Text. Früher kam hier '' zurück, und Notizen gingen
+  // beim Speichern stillschweigend verloren.
+  if(typeof DOMPurify==='undefined') return notesPlainHtml(html);
   return DOMPurify.sanitize(html, NOTES_PURIFY_CFG);
+}
+// Nur Text, jede Zeile ein Absatz, alles maskiert. DOMParser legt ein inertes
+// Dokument an: Darin laufen keine Skripte und es wird nichts nachgeladen.
+function notesTextToHtml(text){
+  const lines=String(text||'').replace(/\r/g,'').split('\n');
+  while(lines.length&&!lines[lines.length-1].trim()) lines.pop();
+  return lines.map(l=>l.trim()?`<p>${esc(l)}</p>`:'<p><br></p>').join('');
+}
+function notesHtmlToText(html){
+  const doc=new DOMParser().parseFromString(String(html||''),'text/html');
+  doc.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));
+  doc.querySelectorAll('p,li,h1,h2,h3,div').forEach(b=>b.append('\n'));
+  return doc.body.textContent.replace(/\n+$/,'');
+}
+function notesPlainHtml(html){
+  if(!notesPlainHtml.warned){notesPlainHtml.warned=true;console.warn('[nous] DOMPurify nicht geladen – Notizen nur als Text');}
+  return notesTextToHtml(notesHtmlToText(html));
 }
 
 // Safe Quill loader — never calls dangerouslyPasteHTML.
@@ -396,6 +418,12 @@ function sanitizeNotes(html){
 // Handles both new sanitized HTML and legacy unsanitized HTML from older saves.
 function loadNotesIntoQuill(html){
   initQuill();
+  if(notesPlain){
+    // Unverändert gespeichert bleibt die Formatierung erhalten
+    notesPlain.dataset.orig=html||'';
+    notesPlain.value=notesPlain.dataset.origText=html?notesHtmlToText(html):'';
+    return;
+  }
   if(!notesQuill) return;
   if(!html||!html.trim()){notesQuill.setContents([]);return;}
   const clean=sanitizeNotes(html);
@@ -409,11 +437,19 @@ function loadNotesIntoQuill(html){
 // Prefers getSemanticHTML() (official v2 API, clean output) over root.innerHTML.
 // Result is sanitized again before storage as a second safety layer.
 function exportNotesFromQuill(){
+  if(notesPlain){
+    if(notesPlain.dataset.orig&&notesPlain.value===notesPlain.dataset.origText) return notesPlain.dataset.orig;
+    return notesPlain.value.trim()?notesTextToHtml(notesPlain.value):'';
+  }
   if(!notesQuill||!notesQuill.getText().trim()) return '';
+  if(typeof DOMPurify==='undefined') return notesTextToHtml(notesQuill.getText());
   const raw=typeof notesQuill.getSemanticHTML==='function'
     ? notesQuill.getSemanticHTML()
     : notesQuill.root.innerHTML;
-  return sanitizeNotes(raw);
+  // getSemanticHTML macht aus jedem Leerzeichen &nbsp; – dann bricht die
+  // Notiz in der Übersicht nicht mehr um. Die Anzeige (.ql-editor) behält
+  // Leerzeichen ohnehin bei (pre-wrap).
+  return sanitizeNotes(raw.replace(/&nbsp;|\u00a0/g,' '));
 }
 const ACT_KEY='nous_activity_v1';
 let activityLog=[];
@@ -1398,6 +1434,7 @@ function changeKind(line){
   if(/^Auto\b/.test(t)) return {icon:'car',cls:'ai-transport'};
   if(/^(Strecke|Transport)/.test(t)) return {icon:'route',cls:'ai-transport'};
   if(/^Teilzusage/.test(t)) return {icon:'userx',cls:'ai-status'};
+  if(/^Status\b.*→ (Teilweise gebucht|Final)$/.test(t)) return {icon:'ticket',cls:'ai-status'};
   if(/^(Rückmeldung|Status|RSVP|Einladung|Zusage|Absage)/.test(t)) return {icon:'mail',cls:'ai-status'};
   if(/^Buchung/.test(t)) return {icon:'ticket',cls:'ai-status'};
   if(/^(Datum|Zeitraum|Uhrzeit|An-\/Abreise)/.test(t)) return {icon:'calendar',cls:'ai-date'};
@@ -1649,7 +1686,7 @@ function opRowHtml(x,o){
     case 'invite':{
       const inv=ev.invite;
       text=`Von ${personLabel(inv.from)} `+(inv.via==='switch'?'auf Gemeinsam umgestellt':inv.via==='new'?'neu eingetragen':'eingeladen');
-      if(inv.via) sub=`Für dich eingetragen: ${RL_SHORT[replyOf(ev,inv.to)]}`;
+      if(inv.via) sub=`Für dich eingetragen: ${STL[statusOf(ev,inv.to)]}`;
       acts=opBtn('yes','acceptInvite','Teilnehmen',evAttr)+opBtn('no','declineInvite','Ablehnen',evAttr);
       const cf=o.compact?[]:inviteConflicts(ev,inv.to);
       if(cf.length) extra=`<div class="invite-conflict"><div class="invite-conflict-title">Überschneidung (${cf.length})</div>${cf.map(({ev:c,ov})=>`<div class="invite-conflict-item">· ${esc(c.title)} – ${ov.from===ov.to?fmtD(ov.from):fmtD(ov.from)+' – '+fmtD(ov.to)}</div>`).join('')}</div>`;
@@ -2047,7 +2084,8 @@ function renderAktuell(){
 // Die Leiste steht in „Alle Termine“; Status und Wer wirken wie bisher auch
 // auf Kalender und Aktuell.
 const TIME_OPTS=[['all','Alle'],['upcoming','Anstehend'],['past','Vergangen']];
-const STATUS_OPTS=[['r-blocker','Blocker'],['r-ausstehend','Ausstehend'],['r-zugesagt','Zugesagt'],['r-abgesagt','Abgesagt'],['b-teilweise','Teilweise gebucht'],['b-final','Final']];
+const STATUS_ORDER=['blocker','ausstehend','zugesagt','teilweise','final','abgesagt'];
+const STATUS_OPTS=STATUS_ORDER.map(k=>[k,STL[k]]);
 const OWNER_OPTS=[['gemeinsam','Gemeinsam'],['toja','Toja'],['johann','Johann']];
 function filtersActive(){return timeFilter!=='all'||activeStatusFilters.size>0||activeOwnerFilters.size>0;}
 function fddItem(group,val,label,sel){
@@ -2073,8 +2111,7 @@ function filterBarHtml(scope){
   }
   html+=fddHtml(scope,'status','Status',multiSummary(activeStatusFilters,STATUS_OPTS),
     fddItem('status','all','Alle',!activeStatusFilters.size)
-    +`<div class="fdd-sep">Rückmeldung</div>`+STATUS_OPTS.slice(0,4).map(([v,l])=>fddItem('status',v,l,activeStatusFilters.has(v))).join('')
-    +`<div class="fdd-sep">Buchung</div>`+STATUS_OPTS.slice(4).map(([v,l])=>fddItem('status',v,l,activeStatusFilters.has(v))).join(''));
+    +STATUS_OPTS.map(([v,l])=>fddItem('status',v,l,activeStatusFilters.has(v))).join(''));
   html+=fddHtml(scope,'owner','Wer',multiSummary(activeOwnerFilters,OWNER_OPTS),
     fddItem('owner','all','Alle',!activeOwnerFilters.size)+OWNER_OPTS.map(([v,l])=>fddItem('owner',v,l,activeOwnerFilters.has(v))).join(''));
   const anything=filtersActive()||(scope==='overview'&&searchQuery.trim());
@@ -3733,13 +3770,12 @@ let legCnt=0; // counter for unique leg IDs
 
 function resetForm(){
   ['f_title','f_date','f_time','f_timeEnd','f_dateFrom','f_dateTo','f_location','f_lat','f_lon','f_dresscode','f_rsvpDeadline'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
-  initQuill();if(notesQuill)notesQuill.setContents([]);
+  loadNotesIntoQuill('');
   // Neuer Termin: RSVP muss ausdrücklich beantwortet werden, daher keine Vorauswahl.
   setRsvpValue('');
   PERSONS.forEach(p=>{
-    const r=document.getElementById('f_reply_'+p),b=document.getElementById('f_booking_'+p);
+    const r=document.getElementById('f_status_'+p);
     if(r){r.value='ausstehend';delete r.dataset.touched;}
-    if(b) b.value='offen';
   });
   document.getElementById('f_owner').value='gemeinsam';
   document.getElementById('f_allday').checked=false;
@@ -3765,15 +3801,14 @@ function resetForm(){
 function populateForm(ev){
   document.getElementById('f_title').value=ev.title||'';
   document.getElementById('f_owner').value=ev.owner||'gemeinsam';
-  // Je Person Rückmeldung und Buchung; alte Termine werden dabei übersetzt.
+  // Je Person ein Status (Rückmeldung bzw. Buchungsstand); alte Termine werden dabei übersetzt.
   // Wer im Termin nicht vorkommt (Einzeltermin), bekommt den Stand des Inhabers
   // vorbelegt — das greift, falls der Termin auf „Gemeinsam" umgestellt wird.
   const ps=participants(ev);
   PERSONS.forEach(p=>{
     const src=ps.includes(p)?p:ps[0];
-    const r=document.getElementById('f_reply_'+p),b=document.getElementById('f_booking_'+p);
-    if(r) r.value=src?replyOf(ev,src):'ausstehend';
-    if(b) b.value=src?bookingOf(ev,src):'offen';
+    const r=document.getElementById('f_status_'+p);
+    if(r) r.value=src?statusOf(ev,src):'ausstehend';
   });
   // Termine aus der Zeit vor der RSVP-Abfrage: Ein Save the Date war praktisch
   // immer eine Einladung mit Rückmeldung — so ist die Abfrage dort vorbelegt.
@@ -3845,7 +3880,7 @@ function setRsvpValue(v){
 function applyRsvpChoice(v){
   if(!editId){
     PERSONS.forEach(p=>{
-      const r=document.getElementById('f_reply_'+p);
+      const r=document.getElementById('f_status_'+p);
       if(r&&!r.dataset.touched) r.value=v==='1'?'ausstehend':'zugesagt';
     });
   }
@@ -3856,7 +3891,9 @@ function formParticipants(){
   const o=document.getElementById('f_owner')?.value||'gemeinsam';
   return o==='gemeinsam'?PERSONS.slice():[o];
 }
-function formReply(p){return document.getElementById('f_reply_'+p)?.value||'ausstehend';}
+function formStatus(p){return document.getElementById('f_status_'+p)?.value||'ausstehend';}
+function formReply(p){return splitStatus(formStatus(p)).reply;}
+function formBooking(p){return splitStatus(formStatus(p)).booking;}
 // Hält RSVP-Schalter, Frist, Statuszeilen und die Zusage-Chips der
 // Sub-Events mit Inhaber, RSVP-Antwort und Rückmeldung in Einklang.
 function syncStatusUi(){
@@ -3873,9 +3910,6 @@ function syncStatusUi(){
     if(copy) copy.style.display=ps.length>1?'':'none';
     const name=row?.querySelector('.status-row-name');
     if(name) name.style.visibility=ps.length>1?'':'hidden';
-    // Nach einer Absage gibt es nichts mehr zu buchen
-    const bk=document.getElementById('f_booking_'+p);
-    if(bk) bk.disabled=formReply(p)==='abgesagt';
   });
   syncSubRsvpChips();
 }
@@ -4845,7 +4879,7 @@ async function saveEvent(){
   const reply={},booking={};
   ps.forEach(p=>{
     reply[p]=formReply(p);
-    booking[p]=document.getElementById('f_booking_'+p)?.value||'offen';
+    booking[p]=formBooking(p);
   });
   const subevents=collectSubs();
   const todos=collectTodos('todosContainer');
@@ -5029,12 +5063,12 @@ function rsvpTodoText(persons,reply,partial){
   if(kinds.length===1&&kinds[0]==='abgesagt') return 'Absage an Gastgeber senden';
   return 'Rückmeldung an Gastgeber senden ('+persons.map(p=>`${personLabel(p)}: ${reply[p]==='zugesagt'?'Zusage':'Absage'}`).join(', ')+')';
 }
-// Kurzfassung der Rückmeldung(en) für das Protokoll
+// Kurzfassung des Status für das Protokoll
 function replySummary(ev){
   const ps=participants(ev);
-  const rs=ps.map(p=>replyOf(ev,p));
-  if(new Set(rs).size<=1) return RL[rs[0]||'ausstehend'];
-  return ps.map(p=>`${personLabel(p)}: ${RL_SHORT[replyOf(ev,p)]}`).join(', ');
+  const st=ps.map(p=>statusOf(ev,p));
+  if(new Set(st).size<=1){const s=st[0]||'ausstehend';return s==='ausstehend'?RL.ausstehend:STL[s];}
+  return ps.map((p,i)=>`${personLabel(p)}: ${STL[st[i]]}`).join(', ');
 }
 
 // ── RSVP-DIALOG ────────────────────────────────────────────────────────
@@ -5203,7 +5237,7 @@ function buildChangeLines(a,b,rsvpCtx){
   const L=[];
   if(a.title!==b.title) L.push(`Titel: „${a.title}" → „${b.title}"`);
   if((a.owner||'gemeinsam')!==(b.owner||'gemeinsam')) L.push(`Für wen: ${OL[a.owner||'gemeinsam']} → ${OL[b.owner||'gemeinsam']}`);
-  // Rückmeldung und Buchung je Person; gleiche Änderung bei beiden → eine Zeile
+  // Status je Person; gleiche Änderung bei beiden → eine Zeile
   const ps=[...new Set([...participants(a),...participants(b)])].filter(p=>participants(b).includes(p));
   const diffLine=(label,getA,getB,names)=>{
     const ch=ps.filter(p=>getA(p)!==getB(p));
@@ -5212,14 +5246,7 @@ function buildChangeLines(a,b,rsvpCtx){
     if(sameAll||ps.length===1) L.push(`${label}: ${names[getA(ch[0])]} → ${names[getB(ch[0])]}`);
     else ch.forEach(p=>L.push(`${label} ${personLabel(p)}: ${names[getA(p)]} → ${names[getB(p)]}`));
   };
-  diffLine('Rückmeldung',p=>replyOf(a,p),p=>replyOf(b,p),RL_SHORT);
-  const bookA=p=>bookingOf(a,p),bookB=p=>bookingOf(b,p);
-  const psB=ps.filter(p=>replyOf(b,p)!=='abgesagt');
-  const chB=psB.filter(p=>bookA(p)!==bookB(p));
-  if(chB.length){
-    if(chB.length===psB.length&&psB.length>1&&new Set(chB.map(p=>bookA(p)+'>'+bookB(p))).size===1) L.push(`Buchung: ${BL[bookA(chB[0])]} → ${BL[bookB(chB[0])]}`);
-    else chB.forEach(p=>L.push(`Buchung${psB.length>1?' '+personLabel(p):''}: ${BL[bookA(p)]} → ${BL[bookB(p)]}`));
-  }
+  diffLine('Status',p=>statusOf(a,p),p=>statusOf(b,p),STL);
   if(!!a.hasRsvp!==!!b.hasRsvp) L.push(b.hasRsvp?'RSVP: Rückmeldung an Gastgeber erforderlich':'RSVP: keine Rückmeldung erforderlich');
   if((a.rsvpDeadline||'')!==(b.rsvpDeadline||'')&&b.hasRsvp) L.push(`RSVP-Frist: ${a.rsvpDeadline?fmtDShort(a.rsvpDeadline):'—'} → ${b.rsvpDeadline?fmtDShort(b.rsvpDeadline):'—'}`);
   if(rsvpCtx) L.push(rsvpCtx.answered?'RSVP: Rückmeldung an Gastgeber gesendet':'RSVP: Rückmeldung noch nicht gesendet – To-do angelegt');
@@ -5572,10 +5599,8 @@ document.addEventListener('click', e=>{
     case 'calToday': calToday(); break;
     case 'copyStatusToOther':{
       const src=t.dataset.source,dst=src==='toja'?'johann':'toja';
-      ['f_reply_','f_booking_'].forEach(pre=>{
-        const a=document.getElementById(pre+src),b=document.getElementById(pre+dst);
-        if(a&&b){b.value=a.value;if(pre==='f_reply_')b.dataset.touched='1';}
-      });
+      const a=document.getElementById('f_status_'+src),b=document.getElementById('f_status_'+dst);
+      if(a&&b){b.value=a.value;b.dataset.touched='1';}
       syncStatusUi();
       break;
     }
