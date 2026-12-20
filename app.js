@@ -1668,7 +1668,7 @@ function opRowHtml(x,o){
     case 'hotel':
       text=(x.kind==='hotel'?'Unterkunft':'Transport')+opWhoTag(x.persons);
       sub='Noch nichts hinterlegt – schon erledigt?';
-      acts=opBtn('op-done','checkDone','Schon erledigt',`data-kind="${x.kind}" ${evAttr} data-persons="${ps}"`)+opBtn('','openModal','Eintragen',evAttr);
+      acts=opBtn('op-done','checkDone','Schon erledigt',`data-kind="${x.kind}" ${evAttr} data-persons="${ps}"`)+opBtn('','opFill','Eintragen',`data-kind="${x.kind}" ${evAttr} data-persons="${ps}"`);
       break;
     case 'booked':{
       lead=`<span class="op-ico op-ok">${svgIcon('check')}</span>`;
@@ -1791,6 +1791,34 @@ async function markCheckDone(evId,kind,persons,undo){
   const who=persons.length>1?'beide':personLabel(persons[0]);
   logActivity('edit',ev.title,undo?`${what}: doch noch offen (${who})`:`${what}: als erledigt markiert (${who})`,ev.id);
   if(!undo) showToast(`${what} als erledigt markiert`,{label:'Rückgängig',fn:()=>markCheckDone(evId,kind,persons,true)});
+}
+// „Eintragen": Formular öffnen und direkt zum passenden Abschnitt springen.
+// Der Abschnitt wird aufgeklappt und bekommt eine leere Unterkunft bzw.
+// Teilstrecke, damit der Eintrag nicht versehentlich im Feld „Ort" landet.
+function openModalAt(evId,kind,persons){
+  openModal(evId);
+  const p=persons.includes(currentUser)?currentUser:(persons[0]||'johann');
+  const box=kind==='hotel'?document.getElementById('accomContainer'):document.getElementById(`legs_${p}_an`);
+  if(!box) return;
+  const body=box.closest('.form-section-body');
+  if(body&&!body.classList.contains('open')) toggleModalSection(body.previousElementSibling);
+  let field=null;
+  if(kind==='hotel'){
+    // Check-in/-out aus den Termindaten vorschlagen (zählt allein nicht als Eintrag)
+    const ev=events.find(e=>e.id===evId),r=ev&&(personRange(ev,p)||evRange(ev));
+    if(!box.querySelector('.accom-item')) addAccom(r?{cinDate:r.from,coutDate:r.to}:null);
+    field=box.querySelector('.accom-item:last-child .ac-name');
+  } else {
+    if(!box.querySelector('.leg-item')) addLeg(p,'an');
+    const leg=box.querySelector('.leg-item:last-child');
+    field=leg&&document.getElementById(leg.id.replace('leg_block_','leg_')+'_type');
+  }
+  const target=kind==='hotel'?box:(document.getElementById('transport-person-'+p)||box);
+  setTimeout(()=>{
+    target.scrollIntoView({block:'start',behavior:'smooth'});
+    target.classList.remove('form-flash');void target.offsetWidth;target.classList.add('form-flash');
+    if(field) try{field.focus({preventScroll:true});}catch(e){}
+  },60);
 }
 async function opToggleTodo(evId,todoId){
   if(await toggleTodo(evId,todoId)) showToast('To-do erledigt',{label:'Rückgängig',fn:()=>toggleTodo(evId,todoId)});
@@ -5557,6 +5585,7 @@ document.addEventListener('click', e=>{
     case 'rsvpAnswer': case 'rsvpScope': rsvpDialogAction(a,t); break;
     case 'rsvpCancel': closeRsvpDialog(false); break;
     case 'rsvpConfirm': rsvpConfirm(); break;
+    case 'opFill': e.stopPropagation(); openModalAt(t.dataset.evId,t.dataset.kind,(t.dataset.persons||'').split(',').filter(Boolean)); break;
     case 'checkDone': markCheckDone(t.dataset.evId,t.dataset.kind,(t.dataset.persons||'').split(',').filter(Boolean)); break;
     case 'opToggleTodo': e.stopPropagation(); opToggleTodo(t.dataset.evId,t.dataset.todoId); break;
     case 'setOpScope': setOpScope(t.dataset.val); break;

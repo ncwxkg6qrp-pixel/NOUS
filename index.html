@@ -772,6 +772,10 @@ textarea{resize:vertical;min-height:64px}
 .op-row-acts .rsvp-act{flex:0 0 auto;min-height:32px;padding:0 12px;font-size:0.76rem}
 .rsvp-act.op-done{border-color:#a9d8b0;background:#f1faf2;color:#107c10}
 .op-row .invite-conflict{flex-basis:100%;margin:0}
+/* Sprungziel aus „Eintragen“ kurz hervorheben */
+.form-flash{animation:formFlash 1.8s ease-out}
+#accomContainer,.transport-person{scroll-margin-top:72px}
+@keyframes formFlash{0%,35%{box-shadow:0 0 0 3px var(--blue);background:var(--blue-soft)}100%{box-shadow:0 0 0 3px transparent}}
 @media (max-width:560px){
   .op-row-acts{flex-basis:100%;padding-left:36px}
   .op-row-acts .rsvp-act{flex:1}
