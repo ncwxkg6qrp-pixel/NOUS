@@ -603,8 +603,8 @@ function initApp(user){
   document.getElementById('app').classList.add('visible');
   const n=new Date();calY=n.getFullYear();calM=n.getMonth();
   // Chip im Header
-  const chip=document.getElementById('userChip');
-  if(chip) chip.textContent=currentUser==='toja'?'Toja':currentUser==='johann'?'Johann':(user.email||'');
+  const name=currentUser==='toja'?'Toja':currentUser==='johann'?'Johann':(user.email||'');
+  ['userChipName','userMenuName'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=name;});
   activeOwnerFilters=new Set();
   activeStatusFilters=new Set();
   loadActivity();
@@ -668,15 +668,32 @@ async function signOut(){
   // showLockScreen() wird durch onAuthStateChange(SIGNED_OUT) getriggert
 }
 
-function toggleHamburger(e){e.stopPropagation();const m=document.getElementById('hamburgerMenu');m.style.display=m.style.display==='none'?'block':'none';}
-function closeHamburger(){document.getElementById('hamburgerMenu').style.display='none';}
+// Zwei Menüs in der Kopfzeile: ☰ = weitere Ansichten, Name = Konto
+function toggleHeaderMenu(menuId,btnId,e){
+  e.stopPropagation();
+  const m=document.getElementById(menuId);
+  const open=m.style.display==='none';
+  closeHamburger();closeUserMenu();
+  if(open){m.style.display='block';document.getElementById(btnId)?.setAttribute('aria-expanded','true');}
+}
+function toggleHamburger(e){toggleHeaderMenu('hamburgerMenu','hamburgerBtn',e);}
+function toggleUserMenu(e){toggleHeaderMenu('userMenu','userChip',e);}
+function closeHamburger(){
+  const m=document.getElementById('hamburgerMenu');if(m)m.style.display='none';
+  document.getElementById('hamburgerBtn')?.setAttribute('aria-expanded','false');
+}
+function closeUserMenu(){
+  const m=document.getElementById('userMenu');if(m)m.style.display='none';
+  document.getElementById('userChip')?.setAttribute('aria-expanded','false');
+}
+function openMenuView(tab){closeHamburger();switchTab(tab);}
 function toggleCardMenu(evId,e){
   e.stopPropagation();
   document.querySelectorAll('.card-menu.open').forEach(m=>{if(m.id!=='cm_'+evId)m.classList.remove('open');});
   document.getElementById('cm_'+evId)?.classList.toggle('open');
 }
 document.addEventListener('click',()=>{
-  closeHamburger();
+  closeHamburger();closeUserMenu();
   document.querySelectorAll('.card-menu.open').forEach(m=>m.classList.remove('open'));
 });
 
@@ -807,6 +824,7 @@ function renderEverything(){
   try{if(document.getElementById('view-invites').classList.contains('active'))renderInvites();}catch(e){console.warn('[nous] renderInvites fehlgeschlagen',e);}
   if(FEATURE_KOSTEN){try{if(document.getElementById('view-kosten').classList.contains('active'))renderKosten();}catch(e){console.warn('[nous] renderKosten fehlgeschlagen',e);}}
   updateInviteBadge();
+  renderDetailPane();
   hydrateAttachmentImages();
 }
 // Lokal zwischenspeichern und neu zeichnen. Das Schreiben zum Server erfolgt
@@ -981,7 +999,9 @@ function renderTodos(){
 }
 
 const FILTER_TABS=new Set(['overview','todos']);
-const TABS_ORDER=['aktuell','calendar','todos','overview','kosten'].filter(t=>t!=='kosten'||FEATURE_KOSTEN);
+// Feste Tabs; alle übrigen Ansichten öffnen sich über ☰ (MENU_TABS)
+const TABS_ORDER=['aktuell','calendar'];
+const MENU_TABS={todos:'To-dos',overview:'Alle Termine',invites:'Einladungen',kosten:'Kosten'};
 let timeFilter='all';
 let currentTab='aktuell';
 
@@ -991,6 +1011,14 @@ function switchTab(n,el){
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   if(el&&el.classList.contains('tab')) el.classList.add('active');
   else{const te=document.querySelector(`.tab[data-tab="${n}"]`);if(te)te.classList.add('active');}
+  // Über ☰ geöffnete Ansicht als zusätzlichen, aktiven Tab anzeigen
+  const extra=document.getElementById('tabExtra');
+  if(extra){
+    extra.textContent=MENU_TABS[n]||'';
+    extra.style.display=MENU_TABS[n]?'':'none';
+    extra.classList.toggle('active',!!MENU_TABS[n]);
+  }
+  document.querySelectorAll('.ham-nav').forEach(x=>x.classList.toggle('active',x.dataset.tab===n));
   document.getElementById('view-'+n).classList.add('active');
   currentTab=n;
   const toolbar=document.getElementById('filterToolbar');
@@ -1001,7 +1029,9 @@ function switchTab(n,el){
   else if(n==='aktuell') renderAktuell();
   else if(n==='todos') renderTodos();
   else if(n==='kosten') renderKosten();
+  else if(n==='invites') renderInvites();
   else renderAll();
+  renderDetailPane();
 }
 
 // Swipe-Navigation zwischen Tabs (iOS)
@@ -1016,11 +1046,19 @@ function switchTab(n,el){
     const target=e.target;
     if(target.closest('#mapModal,.modal-overlay.open,.cal-grid,.modal-body,.yc-scroll'))return;
     const idx=TABS_ORDER.indexOf(currentTab);
+    if(idx<0) return; // in den ☰-Ansichten kein Wischen
     if(dx<0&&idx<TABS_ORDER.length-1) switchTab(TABS_ORDER[idx+1],null);
     else if(dx>0&&idx>0) switchTab(TABS_ORDER[idx-1],null);
   },{passive:true});
 })();
 
+// Konflikt antippen: Kalender auf diesem Tag öffnen
+function openConflictDay(ds){
+  const d=new Date(ds+'T00:00:00');
+  calY=d.getFullYear();calM=d.getMonth();_ycScrolledYear=null;
+  switchTab('calendar');showCalDay(ds);
+  if(calMode==='year') scrollYearCalTo(ds);
+}
 /// Kalender: Zurück zu Heute
 function calToday(){
   const n=new Date();calY=n.getFullYear();calM=n.getMonth();
@@ -1436,53 +1474,85 @@ function activityLines(a){
   return [d];
 }
 
-// ── RSVP-ERINNERUNGEN ──────────────────────────────────────────────────
-// Vier Stufen: 4 Wochen, 2 Wochen, 1 Tag vorher und am Tag selbst (danach
-// „überfällig"). Jede Stufe erscheint einmal oben als Banner; weggeklickt
-// kommt sie erst mit der nächsten Stufe wieder. Gemerkt wird das je Gerät.
-const RSVP_REM_SK='nous_rsvp_reminders_v1';
-let dismissedRsvpKeys=new Set((()=>{try{return JSON.parse(localStorage.getItem(RSVP_REM_SK)||'[]');}catch(e){return [];}})());
-function saveDismissedRsvp(){try{localStorage.setItem(RSVP_REM_SK,JSON.stringify([...dismissedRsvpKeys].slice(-300)));}catch(e){}}
-function rsvpStage(days){return days<=0?'d0':days<=1?'d1':days<=14?'d14':days<=28?'d28':null;}
-// Offene RSVPs mit Frist innerhalb von 4 Wochen (überfällige eingeschlossen),
-// solange der Termin selbst noch bevorsteht
-function upcomingRsvps(){
-  const today=todayStr();
-  return events.filter(ev=>ev.hasRsvp&&ev.rsvpDeadline&&rsvpOpenPersons(ev).length&&(evLastDate(ev)||'')>=today&&daysUntil(ev.rsvpDeadline)<=28)
-    .map(ev=>({ev,days:daysUntil(ev.rsvpDeadline),open:rsvpOpenPersons(ev)}))
-    .sort((a,b)=>a.days-b.days);
-}
-function rsvpPendingText(ev,open){
-  const ps=participants(ev);
-  const parts=open.map(p=>{
-    const r=replyOf(ev,p);
-    const what=OPEN_REPLIES.has(r)?'antworten':r==='zugesagt'?'Zusage senden':'Absage senden';
-    return ps.length>1?`${personLabel(p)}: ${what}`:what;
+// ── OFFENE RSVPs ───────────────────────────────────────────────────────
+// Die Erinnerungsstufen (4 Wochen, 2 Wochen, 1 Tag, am Tag selbst) zeigt die
+// RSVP-Liste in Aktuell: Ab 4 Wochen erscheint ein RSVP in der Vorschau, ab
+// 2 Wochen gelb, ab 1 Tag rot, am Tag selbst „heute fällig".
+// Alle offenen RSVPs bevorstehender Termine, aufgeteilt nach Art:
+// „decide" = noch nicht zu- oder abgesagt, „send" = entschieden, aber dem
+// Gastgeber noch nicht geschickt. Nach Frist sortiert, ohne Frist zuletzt.
+function openRsvpItems(){
+  const today=todayStr(),out=[];
+  events.forEach(ev=>{
+    if(!ev.hasRsvp||(evLastDate(ev)||'')<today) return;
+    const open=rsvpOpenPersons(ev);
+    if(!open.length) return;
+    const days=ev.rsvpDeadline?daysUntil(ev.rsvpDeadline):null;
+    const decide=open.filter(p=>OPEN_REPLIES.has(replyOf(ev,p)));
+    const send=open.filter(p=>!OPEN_REPLIES.has(replyOf(ev,p)));
+    if(decide.length) out.push({ev,kind:'decide',persons:decide,days});
+    if(send.length) out.push({ev,kind:'send',persons:send,days});
   });
-  // Gleiche Aufgabe für beide → einmal nennen
-  if(ps.length>1&&open.length===ps.length&&new Set(open.map(p=>replyOf(ev,p))).size===1) return 'Beide: '+parts[0].split(': ')[1];
-  return parts.join(' · ');
+  const k=x=>x.days===null?1e9:x.days;
+  return out.sort((a,b)=>k(a)-k(b)||(evFirstDate(a.ev)||'').localeCompare(evFirstDate(b.ev)||''));
 }
-function renderRsvpBanner(){
-  const banner=document.getElementById('rsvpBanner'),list=document.getElementById('rsvpBannerList');
-  if(!banner||!list) return;
-  const items=upcomingRsvps().map(x=>Object.assign(x,{key:`${x.ev.id}|${x.ev.rsvpDeadline}|${rsvpStage(x.days)}`}))
-    .filter(x=>!dismissedRsvpKeys.has(x.key));
-  if(!items.length){banner.classList.remove('vis');list.innerHTML='';return;}
-  banner.classList.add('vis');
-  list.innerHTML=items.map(({ev,days,key,open})=>`
-    <div class="rsvp-banner-item${days<=1?' urgent':''}" data-action="openPreview" data-ev-id="${esc(ev.id)}" data-key="${esc(key)}">
-      <div class="conflict-dot" style="background:${days<=1?'var(--red)':'#e0a400'}"></div>
-      <span><strong>${esc(ev.title)}:</strong> RSVP ${rsvpDueText(days)} (${fmtDShort(ev.rsvpDeadline)}) · ${esc(rsvpPendingText(ev,open))}</span>
-      <button class="conflict-item-dismiss" style="color:var(--amber)" data-action="dismissRsvpItem" data-key="${esc(key)}" title="Bis zur nächsten Erinnerung ausblenden">✕</button>
-    </div>`).join('');
+// Wer muss was: „Beide", „Toja" bzw. „Beide: Zusage", „Toja: Teilzusage · Johann: Absage"
+function rsvpItemWho(ev,kind,persons){
+  const two=persons.length>1;
+  if(kind==='decide') return two?'Beide':personLabel(persons[0]);
+  const what=p=>replyOf(ev,p)==='abgesagt'?'Absage':(ev.subevents||[]).some(s=>subDeclined(s,p))?'Teilzusage':'Zusage';
+  if(two&&new Set(persons.map(what)).size===1) return 'Beide: '+what(persons[0]);
+  return persons.map(p=>`${personLabel(p)}: ${what(p)}`).join(' · ');
 }
-function dismissRsvpItem(key){
-  dismissedRsvpKeys.add(key);saveDismissedRsvp();renderRsvpBanner();
+function rsvpItemHtml({ev,kind,persons,days}){
+  const u=days===null?'':rsvpUrgency(days);
+  const evDate=ev.multiday?fmtDShort(ev.dateFrom):fmtDShort(ev.date);
+  const ps=esc(persons.join(','));
+  const due=days===null
+    ?`<div class="rsvp-item-due rsvp-nodue">keine Frist</div>`
+    :`<div class="rsvp-item-due ${u}">${rsvpDueText(days)}<div style="font-size:0.68rem;font-weight:600;color:var(--text3)">${fmtDShort(ev.rsvpDeadline)}</div></div>`;
+  return `<div class="rsvp-item ${u}">
+    <div class="rsvp-item-row">
+      ${kind==='send'?`<button type="button" class="todos-feed-cb rsvp-cb" data-action="markRsvpSent" data-ev-id="${esc(ev.id)}" data-persons="${ps}" title="Als an den Gastgeber gesendet abhaken" aria-label="${esc(ev.title)}: als gesendet abhaken"></button>`:''}
+      <div class="rsvp-item-main" data-action="openPreview" data-ev-id="${esc(ev.id)}">
+        <div class="rsvp-item-body">
+          <div class="rsvp-item-title">${esc(ev.title)}</div>
+          <div class="rsvp-item-meta">Termin ${evDate} · ${esc(rsvpItemWho(ev,kind,persons))}</div>
+        </div>
+        ${due}
+      </div>
+    </div>
+    ${kind==='decide'?`<div class="rsvp-item-actions">
+      <button type="button" class="rsvp-act yes" data-action="quickRsvp" data-val="zugesagt" data-ev-id="${esc(ev.id)}" data-persons="${ps}">Zusagen</button>
+      <button type="button" class="rsvp-act no" data-action="quickRsvp" data-val="abgesagt" data-ev-id="${esc(ev.id)}" data-persons="${ps}">Absagen</button>
+    </div>`:''}
+  </div>`;
 }
-function dismissRsvpBanner(){
-  document.querySelectorAll('#rsvpBannerList [data-key]').forEach(el=>{if(el.dataset.key)dismissedRsvpKeys.add(el.dataset.key);});
-  saveDismissedRsvp();renderRsvpBanner();
+// Aufgeklappt: alle offenen RSVPs; sonst nur Fristen der nächsten 4 Wochen.
+// Die Wahl bleibt auf dem Gerät gespeichert.
+const RSVP_ALL_SK='nous_rsvp_all';
+let rsvpShowAll=(()=>{try{return localStorage.getItem(RSVP_ALL_SK)==='1';}catch(e){return false;}})();
+function toggleRsvpAll(){
+  rsvpShowAll=!rsvpShowAll;
+  try{localStorage.setItem(RSVP_ALL_SK,rsvpShowAll?'1':'0');}catch(e){}
+  renderAktuell();
+}
+function rsvpSectionHtml(){
+  const all=openRsvpItems();
+  if(!all.length) return '';
+  const soon=all.filter(x=>x.days!==null&&x.days<=28);
+  const list=rsvpShowAll?all:soon;
+  const more=all.length-soon.length;
+  const group=(kind,label)=>{
+    const items=list.filter(x=>x.kind===kind);
+    return items.length?`<div class="rsvp-group-label">${label}</div>${items.map(rsvpItemHtml).join('')}`:'';
+  };
+  let html=`<div class="aktuell-section" id="rsvpSection"><div class="aktuell-section-title">${rsvpShowAll?'Offene RSVPs':'RSVP-Fristen · 4 Wochen'}</div><div class="rsvp-list">`;
+  html+=list.length?group('decide','Noch entscheiden')+group('send','Noch absenden')
+    :`<div class="rsvp-empty">Keine RSVP-Fristen in den nächsten 4 Wochen.</div>`;
+  if(rsvpShowAll) html+=`<button type="button" class="rsvp-toggle" data-action="toggleRsvpAll">Nur die nächsten 4 Wochen</button>`;
+  else if(more>0) html+=`<button type="button" class="rsvp-toggle" data-action="toggleRsvpAll">Alle offenen RSVPs (${all.length}) ▾</button>`;
+  return html+`</div></div>`;
 }
 
 // ── AKTUELL ────────────────────────────────────────────────────────────
@@ -1690,23 +1760,8 @@ function renderAktuell(){
       </div></div>`;
   }
 
-  // RSVP-Fristen der nächsten 4 Wochen (überfällige zuerst)
-  const rsvps=upcomingRsvps();
-  if(rsvps.length){
-    html+=`<div class="aktuell-section"><div class="aktuell-section-title">RSVP-Fristen · 4 Wochen</div><div class="rsvp-list">`;
-    html+=rsvps.map(({ev,days,open})=>{
-      const u=rsvpUrgency(days);
-      const evDate=ev.multiday?fmtDShort(ev.dateFrom):fmtDShort(ev.date);
-      return `<div class="rsvp-item ${u}" data-action="openPreview" data-ev-id="${esc(ev.id)}">
-        <div class="rsvp-item-body">
-          <div class="rsvp-item-title">${esc(ev.title)}</div>
-          <div class="rsvp-item-meta">Termin ${evDate} · ${esc(rsvpPendingText(ev,open))}</div>
-        </div>
-        <div class="rsvp-item-due ${u}">${rsvpDueText(days)}<div style="font-size:0.68rem;font-weight:600;color:var(--text3)">${fmtDShort(ev.rsvpDeadline)}</div></div>
-      </div>`;
-    }).join('');
-    html+=`</div></div>`;
-  }
+  // Offene RSVPs: Fristen der nächsten 4 Wochen, aufklappbar auf alle
+  html+=rsvpSectionHtml();
 
   // Updates — die letzten 10 Einträge
   const recentActs=visibleActivity().slice(0,10);
@@ -2045,7 +2100,7 @@ function detectConflicts(){
   listEl.innerHTML=conflicts.map(({date,evs,key})=>`
     <div class="conflict-item" id="conflict-item-${esc(key)}" data-key="${esc(key)}">
       <div class="conflict-dot"></div>
-      <span><strong>${fmtD(date)}:</strong>&nbsp;${evs.map(e=>esc(e.title)).join(' · ')}</span>
+      <span class="conflict-link" data-action="openConflictDay" data-date="${esc(date)}" role="button" tabindex="0" title="Im Kalender ansehen"><strong>${fmtD(date)}:</strong>&nbsp;${evs.map(e=>esc(e.title)).join(' · ')}</span>
       <button class="conflict-item-dismiss" data-action="dismissConflict" data-key="${esc(key)}" title="Ausblenden">✕</button>
     </div>`).join('');
 }
@@ -2230,7 +2285,6 @@ function renderAll(){
   }
   renderTimeline('eventList',list);
   detectConflicts();
-  renderRsvpBanner();
 }
 
 function renderTimeline(cid,list){
@@ -2587,7 +2641,7 @@ function renderCal(){
     // Cell height: bars + holiday row below (14px) when shown, otherwise normal padding
     const barsH=hasBar?26+(maxRow+1)*16:0;
     const minH=showHoliday?Math.max(52,barsH+16):hasBar?barsH+4:0;
-    const extraHeight=minH>52?`min-height:${minH}px`:'';
+    const extraHeight=minH>52?`--cell-min:${minH}px`:'';
     gridHtml+=`<div class="cal-cell${other?' other-month':''}${ds===today?' today':''}${selCalDay===ds?' sel-day':''}${hol?' has-holiday':''}" data-action="showCalDay" data-day="${ds}" style="${extraHeight}">
       <span class="day-num">${parseInt(ds.slice(8))}</span>
       ${singleOnDay.length?`<div class="cal-dots">${dots}</div>`:''}
@@ -2606,7 +2660,10 @@ function renderCal(){
 // ein mehrtägiger Termin über die Tage hinweg an derselben Stelle bleibt.
 // Tage, die man abgesagt hat (Termin oder alle Sub-Events des Tages),
 // erscheinen ausgegraut.
-const YC_LANES=2;
+// Mehrtägige Termine laufen als senkrechte Balken am linken Zellrand (bis zu
+// drei nebeneinander), rechts stehen Termintitel, Sub-Events mit Uhrzeit und
+// eintägige Termine als farbige Chips.
+const YC_BAR_LANES=3;
 let _ycScrolledYear=null;
 function isoWeek(dt){
   const d=new Date(Date.UTC(dt.getFullYear(),dt.getMonth(),dt.getDate()));
@@ -2624,9 +2681,50 @@ function ycChipClass(ev,ds){
   if(owner!=='gemeinsam') return 'ow-'+owner;
   return occ.length===1?'ow-'+occ[0]:'ow-gemeinsam';
 }
+// Titelzeile eines mehrtägigen Termins: Farbe nach dem ganzen Termin, nicht nach
+// dem ersten Tag, damit ein abgesagter Auftakt nicht den Termin durchstreicht.
+function ycTitleClass(ev){
+  if(fullyDeclined(ev)) return 'absent';
+  const owner=ev.owner||'gemeinsam';
+  if(owner!=='gemeinsam') return 'ow-'+owner;
+  const ps=activeParticipants(ev);
+  return ps.length===1?'ow-'+ps[0]:'ow-gemeinsam';
+}
+// So viele Monatsspalten wie Platz ist (mind. 2, höchstens 12). Am Handy
+// je ≥ 150 px, am Desktop ≥ 120 px, damit auf großen Bildschirmen alle
+// 12 Monate nebeneinander passen.
+function sizeYearCal(){
+  const box=document.getElementById('yearCal');
+  if(!box||!box.clientWidth) return;
+  const dayW=30,w=box.clientWidth,minW=isWide()?120:150;
+  const n=Math.max(2,Math.min(12,Math.floor((w-dayW)/minW)));
+  box.style.setProperty('--ycw',Math.floor((w-dayW)/n)+'px');
+}
+function scrollYearCalTo(ds){
+  const box=document.getElementById('yearCal');
+  if(!box) return;
+  const m=parseInt(ds.slice(5,7),10)-1,d=parseInt(ds.slice(8,10),10);
+  const head=box.querySelector(`.yc-month[data-month="${m}"]`);
+  const dayCol=box.querySelector('.yc-daynum');
+  if(!head||!dayCol) return;
+  // Monat möglichst so, dass er ganz sichtbar ist; Tag mit einer Zeile Luft
+  const maxLeft=box.scrollWidth-box.clientWidth;
+  box.scrollLeft=Math.min(maxLeft,Math.max(0,head.offsetLeft-dayCol.offsetWidth));
+  box.scrollTop=Math.max(0,(d-2)*dayCol.offsetHeight);
+}
+// Zeilen je Tag richten sich nach der Zeilenhöhe aus dem CSS (--ych): am
+// großen Bildschirm drei, am Handy und bei wenig Höhe zwei.
+let _ycLines=0;
+function ycMaxLines(){
+  const box=document.getElementById('yearCal');
+  const h=box?parseFloat(getComputedStyle(box).getPropertyValue('--ych')):0;
+  return h>=60?3:2;
+}
 function renderYearCal(){
   const box=document.getElementById('yearCal');
   if(!box) return;
+  sizeYearCal();
+  _ycLines=ycMaxLines();
   document.getElementById('calLabel').textContent=String(calY);
   const keepLeft=box.scrollLeft,keepTop=box.scrollTop;
   const now=new Date(),today=todayStr();
@@ -2639,41 +2737,66 @@ function renderYearCal(){
     const dim=new Date(calY,m+1,0).getDate();
     const mFrom=`${calY}-${pad(m+1)}-01`,mTo=`${calY}-${pad(m+1)}-${pad(dim)}`;
     const evs=list.map(ev=>({ev,r:evRange(ev)})).filter(x=>x.r&&x.r.from<=mTo&&x.r.to>=mFrom)
-      .map(x=>({ev:x.ev,from:x.r.from<mFrom?mFrom:x.r.from,to:x.r.to>mTo?mTo:x.r.to,start:x.r.from}))
+      .map(x=>({ev:x.ev,r:x.r,multi:x.r.from<x.r.to,from:x.r.from<mFrom?mFrom:x.r.from,to:x.r.to>mTo?mTo:x.r.to}))
       .sort((a,b)=>a.from.localeCompare(b.from)||b.to.localeCompare(a.to)||(a.ev.time||'').localeCompare(b.ev.time||''));
+    // Spuren nur für die Balken der mehrtägigen Termine
     const laneEnd=[];
-    evs.forEach(x=>{
+    evs.filter(x=>x.multi).forEach(x=>{
       let l=laneEnd.findIndex(end=>end<x.from);
       if(l<0){l=laneEnd.length;laneEnd.push(x.to);} else laneEnd[l]=x.to;
       x.lane=l;
     });
-    months.push({dim,evs});
+    const lanes=Math.min(YC_BAR_LANES,laneEnd.length);
+    months.push({dim,evs,padL:lanes?5+lanes*7:4});
   }
   let html=`<div class="yc-grid"><div class="yc-corner"></div>`;
   for(let m=0;m<12;m++) html+=`<div class="yc-month${calY===now.getFullYear()&&m===now.getMonth()?' cur':''}" data-month="${m}">${MONTHS[m]}</div>`;
   for(let d=1;d<=31;d++){
     html+=`<div class="yc-daynum">${d}</div>`;
     for(let m=0;m<12;m++){
-      const {dim,evs}=months[m];
+      const {dim,evs,padL}=months[m];
       if(d>dim){html+=`<div class="yc-cell none"></div>`;continue;}
       const ds=`${calY}-${pad(m+1)}-${pad(d)}`;
       const dt=new Date(calY,m,d);
       const wdi=(dt.getDay()+6)%7;
       const hol=holidays[ds];
       const onDay=evs.filter(x=>ds>=x.from&&ds<=x.to);
-      let chips='';
-      for(let l=0;l<YC_LANES;l++){
-        const x=onDay.find(y=>y.lane===l);
-        if(!x){if(onDay.some(y=>y.lane>l))chips+=`<div class="yc-chip" style="visibility:hidden">·</div>`;continue;}
-        const first=ds===x.from;
-        const label=(!x.ev.multiday&&x.ev.time&&!x.ev.allday?x.ev.time+' ':'')+(x.ev.title||'');
-        chips+=`<div class="yc-chip ${ycChipClass(x.ev,ds)}${first?'':' cont'}" title="${esc(x.ev.title)}">${esc(label)}</div>`;
-      }
-      const more=onDay.filter(y=>y.lane>=YC_LANES).length;
+      // Balken: durchgehend über die Tage, abgerundet an Anfang und Ende
+      let bars='';
+      onDay.filter(x=>x.multi&&x.lane<YC_BAR_LANES).forEach(x=>{
+        const cls=['yc-bar',ycChipClass(x.ev,ds),ds===x.r.from?'first':'',ds===x.r.to?'last':''].filter(Boolean).join(' ');
+        bars+=`<div class="${cls}" style="left:${3+x.lane*7}px" title="${esc(x.ev.title)}"></div>`;
+      });
+      // Zeilen rechts, je Termin gruppiert: zuerst die mehrtägigen in der
+      // Reihenfolge ihrer Balken (Titel nur am ersten Tag bzw. Monatsanfang,
+      // darunter die Sub-Events des Tages), danach eintägige Termine nach Uhrzeit.
+      // So steht ein Sub-Event nie unter dem Titel eines fremden Termins.
+      const subLines=ev=>(ev.subevents||[]).filter(sub=>sub.date===ds)
+        .sort((a,b)=>(a.time||'').localeCompare(b.time||''))
+        .map(sub=>{
+          const off=subDeclinedForAll(ev,sub)||fullyDeclined(ev);
+          const tip=`${ev.title||''} · ${sub.title||''}${sub.time?' · '+sub.time+(sub.timeEnd?'–'+sub.timeEnd:''):''}${off?' (abgesagt)':''}`;
+          return `<div class="yc-line${off?' off':''}" title="${esc(tip)}">${sub.time?`<b>${esc(sub.time)}</b> `:''}${esc(sub.title||'Sub-Event')}</div>`;
+        });
+      const lines=[];
+      onDay.filter(x=>x.multi).sort((a,b)=>a.lane-b.lane).forEach(x=>{
+        if(ds===x.from) lines.push(`<div class="yc-title ${ycTitleClass(x.ev)}" title="${esc(x.ev.title)}">${esc(x.ev.title)}</div>`);
+        lines.push(...subLines(x.ev));
+      });
+      onDay.filter(x=>!x.multi).map(x=>({ev:x.ev,t:!x.ev.allday&&x.ev.time?x.ev.time:''}))
+        .sort((a,b)=>a.t.localeCompare(b.t)).forEach(({ev,t})=>{
+          lines.push(`<div class="yc-chip ${ycChipClass(ev,ds)}" title="${esc(ev.title)}">${esc((t?t+' ':'')+(ev.title||''))}</div>`);
+          lines.push(...subLines(ev));
+        });
+      // Was nicht mehr passt, zählt ein kleines „+N“ in der Kopfzeile.
+      const maxLines=_ycLines;
+      const shown=lines.slice(0,maxLines);
+      const more=lines.length-shown.length;
       const cls=['yc-cell',wdi>=5?'we':'',hol?'hol':'',ds===today?'today':'',selCalDay===ds?'sel':''].filter(Boolean).join(' ');
-      html+=`<div class="${cls}" data-action="showCalDay" data-day="${ds}">
-        <div class="yc-cell-head"><span class="yc-wd">${DAYS[wdi]}</span>${hol?`<span class="yc-hol" title="${esc(hol.name)}">${esc(hol.name)}</span>`:''}${wdi===0?`<span class="yc-kw">KW ${isoWeek(dt)}</span>`:''}</div>
-        ${chips}${more?`<div class="yc-more">+${more} weitere</div>`:''}
+      html+=`<div class="${cls}" data-action="showCalDay" data-day="${ds}" style="padding-left:${padL}px">
+        ${bars}
+        <div class="yc-cell-head"><span class="yc-wd">${DAYS[wdi]}</span>${hol?`<span class="yc-hol" title="${esc(hol.name)}">${esc(hol.name)}</span>`:''}${more?`<span class="yc-more" title="${more} weitere">+${more}</span>`:''}${wdi===0?`<span class="yc-kw">KW ${isoWeek(dt)}</span>`:''}</div>
+        ${shown.join('')}
       </div>`;
     }
   }
@@ -2682,27 +2805,102 @@ function renderYearCal(){
   if(_ycScrolledYear!==calY){
     // Beim ersten Öffnen eines Jahres zum aktuellen Monat und Tag springen
     _ycScrolledYear=calY;
-    const m=calY===now.getFullYear()?now.getMonth():0;
-    const head=box.querySelector(`.yc-month[data-month="${m}"]`);
-    const dayCol=box.querySelector('.yc-daynum');
-    box.scrollLeft=head&&dayCol?head.offsetLeft-dayCol.offsetWidth:0;
-    const rowH=dayCol?dayCol.offsetHeight:52;
-    box.scrollTop=calY===now.getFullYear()?Math.max(0,(now.getDate()-2)*rowH):0;
+    scrollYearCalTo(calY===now.getFullYear()?today:`${calY}-01-01`);
   } else {
     box.scrollLeft=keepLeft;box.scrollTop=keepTop;
   }
 }
 
-function showCalDay(ds){
-  selCalDay=ds;renderCal();
+function calDayHtml(ds,forPane){
   const de=filtered().filter(e=>e.multiday?ds>=e.dateFrom&&ds<=e.dateTo:e.date===ds);
-  const c=document.getElementById('calDayEvents');
   const hol=getHolidays(parseInt(ds.slice(0,4)))[ds];
   const holNote=hol?`<div class="cal-day-holiday hol-${hol.states||'nat'}">${esc(hol.name)}${hol.states==='BY'?' <small>(nur Bayern)</small>':hol.states==='HE'?' <small>(nur Hessen)</small>':hol.states==='BYHE'?' <small>(Bayern · Hessen)</small>':''}</div>`:'';
-  if(!de.length){c.innerHTML=hol?`<div class="cal-day-title">${fmtD(ds)}</div>${holNote}`:'';return;}
-  c.innerHTML=`<div class="cal-day-title">${fmtD(ds)}</div>${holNote}`+de.map(e=>renderCard(e)).join('');
+  if(!de.length){
+    if(forPane) return `<div class="cal-day-title">${fmtD(ds)}</div>${holNote}<div class="dp-empty-small">Keine Termine an diesem Tag.</div>`;
+    return hol?`<div class="cal-day-title">${fmtD(ds)}</div>${holNote}`:'';
+  }
+  return `<div class="cal-day-title">${fmtD(ds)}</div>${holNote}`+de.map(e=>renderCard(e)).join('');
+}
+function showCalDay(ds){
+  selCalDay=ds;renderCal();
+  document.getElementById('calDayEvents').innerHTML=calDayHtml(ds,false);
+  paneState.calendar={mode:'day',ds};
+  renderDetailPane();
   hydrateAttachmentImages();
 }
+
+// ── DESKTOP: DETAILSPALTE ──────────────────────────────────────────────
+// Ab 1024 px Breite stehen die Ansichten links und rechts eine Spalte mit den
+// Details zum gewählten Termin (statt eines Overlays). Im Kalender zeigt sie
+// den gewählten Tag; ein Termin daraus öffnet sich mit „Zurück" zum Tag.
+// Liste links, Details rechts: im Querformat ab 640 px Breite, also am
+// Desktop, auf dem iPad quer und auf dem iPhone quer. Hochkant bleibt es
+// bei einer Spalte mit Overlay. Muss zur Media Query in index.html passen.
+const WIDE_MQ=window.matchMedia('(orientation:landscape) and (min-width:640px)');
+function isWide(){return WIDE_MQ.matches;}
+const paneState={}; // je Ansicht: {mode:'event',id,back} oder {mode:'day',ds}
+function nextUpcomingEvent(){
+  const today=todayStr();
+  return events.filter(e=>(evLastDate(e)||'')>=today&&!fullyDeclined(e))
+    .sort((a,b)=>(evFirstDate(a)||'').localeCompare(evFirstDate(b)||'')||(a.time||'').localeCompare(b.time||''))[0]||null;
+}
+function showEventInPane(id){
+  const prev=paneState[currentTab];
+  let back=null;
+  if(currentTab==='calendar') back=prev&&prev.mode==='day'?prev:(prev&&prev.back)||{mode:'day',ds:selCalDay||todayStr()};
+  paneState[currentTab]={mode:'event',id,back};
+  renderDetailPane();
+  const pane=document.getElementById('detailPane');if(pane)pane.scrollTop=0;
+}
+function paneBack(){
+  const st=paneState[currentTab];
+  if(st&&st.back){paneState[currentTab]=st.back;renderDetailPane();}
+}
+function markActiveEvent(id){
+  document.querySelectorAll('.views [data-ev-id].dp-active').forEach(el=>el.classList.remove('dp-active'));
+  if(!id) return;
+  document.querySelectorAll(`.views [data-action="openPreview"][data-ev-id="${CSS.escape(id)}"]`).forEach(el=>el.classList.add('dp-active'));
+}
+function renderDetailPane(){
+  const pane=document.getElementById('detailPane');
+  if(!pane) return;
+  document.getElementById('mainWrap')?.setAttribute('data-tab',currentTab);
+  if(!isWide()){if(pane.innerHTML)pane.innerHTML='';markActiveEvent(null);return;}
+  let st=paneState[currentTab];
+  if(st&&st.mode==='event'&&!events.some(e=>e.id===st.id)) st=paneState[currentTab]=st.back||null; // gelöscht
+  if(!st&&currentTab==='calendar') st={mode:'day',ds:selCalDay||todayStr()};
+  if(!st){const n=nextUpcomingEvent();if(n) st={mode:'event',id:n.id,back:null,auto:true};}
+  if(!st){
+    pane.innerHTML=`<div class="dp-empty"><div class="dp-empty-icon">${svgIcon('calendar')}</div>Termin auswählen, um die Details hier zu sehen.</div>`;
+    markActiveEvent(null);return;
+  }
+  if(st.mode==='day'){
+    pane.innerHTML=`<div class="dp-day">${calDayHtml(st.ds,true)}</div>`;
+    markActiveEvent(null);hydrateAttachmentImages();return;
+  }
+  const ev=events.find(e=>e.id===st.id);
+  const back=st.back?`<button type="button" class="dp-back" data-action="paneBack">‹ ${esc(fmtD(st.back.ds))}</button>`:'';
+  pane.innerHTML=`<div class="dp-head">
+      ${back}
+      <div class="dp-title-row">
+        <h2 class="dp-title">${esc(ev.title)}</h2>
+        <div class="dp-actions">
+          ${eventHasMapData(ev)?`<button type="button" class="btn-secondary dp-btn" data-action="openEventMap" data-ev-id="${esc(ev.id)}">Karte</button>`:''}
+          <button type="button" class="btn-primary dp-btn" data-action="openModal" data-ev-id="${esc(ev.id)}">Bearbeiten</button>
+        </div>
+      </div>
+      ${st.auto?`<div class="dp-auto">${(evFirstDate(ev)||'')<=todayStr()?'Läuft gerade':'Nächster Termin'}</div>`:''}
+    </div>
+    <div class="dp-body">${previewBodyHtml(ev)}</div>`;
+  markActiveEvent(ev.id);
+  hydrateAttachmentImages();
+}
+WIDE_MQ.addEventListener('change',()=>{renderEverything();});
+let _resizeT=null;
+window.addEventListener('resize',()=>{clearTimeout(_resizeT);_resizeT=setTimeout(()=>{
+  if(currentTab!=='calendar'||calMode!=='year') return;
+  if(ycMaxLines()!==_ycLines) renderYearCal(); else sizeYearCal();
+},120);});
 
 // ── KOSTEN-ANSICHT ─────────────────────────────────────────────────────
 // 'alle' = sämtliche Positionen, 'seit' = nur die nach der letzten Zahlung
@@ -2947,6 +3145,11 @@ function updateInviteBadge(){
     el.textContent=count;
     el.style.display=count>0?'':'none';
   });
+  // Offene To-dos bevorstehender Termine im ☰-Menü
+  const today=todayStr();
+  const openTodos=events.filter(e=>(evLastDate(e)||'')>=today).reduce((n,e)=>n+allTodos(e).filter(t=>!t.done).length,0);
+  const tc=document.getElementById('todoCountMenu');
+  if(tc) tc.textContent=openTodos?String(openTodos):'';
 }
 
 function renderInvites(){
@@ -3008,16 +3211,7 @@ function renderInvites(){
   feed.innerHTML=html;
 }
 
-function openInvites(){
-  closeHamburger();
-  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
-  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
-  document.getElementById('view-invites').classList.add('active');
-  currentTab='invites';
-  const toolbar=document.getElementById('filterToolbar');
-  if(toolbar) toolbar.style.display='none';
-  renderInvites();
-}
+function openInvites(){closeHamburger();switchTab('invites');}
 
 async function acceptInvite(id){
   if(!syncGuard()) return;
@@ -4219,34 +4413,7 @@ async function saveEvent(){
   if(answeredNow.length){
     const dlg=await openRsvpDialog({persons:answeredNow,reply,subevents,deadline:rsvpDeadline});
     if(!dlg) return; // zurück ins Formular, nichts gespeichert
-    const acceptors=answeredNow.filter(p=>reply[p]==='zugesagt');
-    if(acceptors.length&&subevents.length&&dlg.scope){
-      subevents.forEach((s,i)=>{
-        const d=Object.assign({},s.declined||{});
-        acceptors.forEach(p=>{
-          const off=dlg.scope==='partial'&&!(dlg.checks[i]&&dlg.checks[i][p]);
-          if(off) d[p]=true; else delete d[p];
-        });
-        if(Object.keys(d).length) s.declined=d; else delete s.declined;
-      });
-    }
-    answeredNow.forEach(p=>{rsvpSent[p]=dlg.answered;});
-    if(dlg.answered){
-      // Offene RSVP-To-dos dieser Personen sind damit erledigt
-      todos.forEach(t=>{if(t.kind==='rsvp'&&!t.done&&(t.rsvpFor||[]).some(p=>answeredNow.includes(p))) t.done=true;});
-    } else {
-      const text=rsvpTodoText(answeredNow,reply,dlg.scope==='partial');
-      const open=todos.find(t=>t.kind==='rsvp'&&!t.done);
-      if(open){
-        open.rsvpFor=[...new Set([...(open.rsvpFor||[]),...answeredNow])];
-        open.text=open.rsvpFor.length>answeredNow.length?rsvpTodoText(open.rsvpFor,reply,dlg.scope==='partial'):text;
-        open.owner=open.rsvpFor.length>1?'beide':open.rsvpFor[0];
-        if(rsvpDeadline) open.dueDate=rsvpDeadline;
-      } else {
-        todos.push({id:genTodoId(),text,done:false,owner:answeredNow.length>1?'beide':answeredNow[0],
-          dueDate:rsvpDeadline,dueTime:'',kind:'rsvp',rsvpFor:answeredNow.slice()});
-      }
-    }
+    applyRsvpResult({persons:answeredNow,reply,dlg,subevents,todos,rsvpSent,deadline:rsvpDeadline});
     rsvpCtx={answered:dlg.answered,persons:answeredNow};
   }
 
@@ -4262,9 +4429,7 @@ async function saveEvent(){
     return;
   }
   // Alte Statusfelder weiter mitschreiben (für Geräte mit der Vorversion)
-  const legacy=owner==='gemeinsam'
-    ?{status:legacyStatusFrom(reply.toja,booking.toja),statusToja:legacyStatusFrom(reply.toja,booking.toja),statusJohann:legacyStatusFrom(reply.johann,booking.johann)}
-    :{status:legacyStatusFrom(reply[owner],booking[owner]),statusToja:'',statusJohann:''};
+  const legacy=legacyStatusFields(owner,reply,booking);
   const ev={
     id:evId,uid:(existing&&existing.uid)||genUid(),
     sequence:existing?((existing.sequence||0)+1):0,
@@ -4333,6 +4498,95 @@ async function saveEvent(){
   if(detail) logActivity(wasEdit?'edit':'create',ev.title,detail,ev.id);
 }
 
+// Wendet das Ergebnis des RSVP-Dialogs an: Teilzusagen an den Sub-Events,
+// „an Gastgeber gesendet" und das RSVP-To-do. Ändert die übergebenen
+// Objekte (subevents, todos, rsvpSent) direkt.
+function applyRsvpResult({persons,reply,dlg,subevents,todos,rsvpSent,deadline}){
+  const acceptors=persons.filter(p=>reply[p]==='zugesagt');
+  if(acceptors.length&&subevents.length&&dlg.scope){
+    subevents.forEach((s,i)=>{
+      const d=Object.assign({},s.declined||{});
+      acceptors.forEach(p=>{
+        const off=dlg.scope==='partial'&&!(dlg.checks[i]&&dlg.checks[i][p]);
+        if(off) d[p]=true; else delete d[p];
+      });
+      if(Object.keys(d).length) s.declined=d; else delete s.declined;
+    });
+  }
+  persons.forEach(p=>{rsvpSent[p]=dlg.answered;});
+  if(dlg.answered){
+    // Offene RSVP-To-dos dieser Personen sind damit erledigt
+    todos.forEach(t=>{if(t.kind==='rsvp'&&!t.done&&(t.rsvpFor||[]).some(p=>persons.includes(p))) t.done=true;});
+  } else {
+    const text=rsvpTodoText(persons,reply,dlg.scope==='partial');
+    const open=todos.find(t=>t.kind==='rsvp'&&!t.done);
+    if(open){
+      open.rsvpFor=[...new Set([...(open.rsvpFor||[]),...persons])];
+      open.text=open.rsvpFor.length>persons.length?rsvpTodoText(open.rsvpFor,reply,dlg.scope==='partial'):text;
+      open.owner=open.rsvpFor.length>1?'beide':open.rsvpFor[0];
+      if(deadline) open.dueDate=deadline;
+    } else {
+      todos.push({id:genTodoId(),text,done:false,owner:persons.length>1?'beide':persons[0],
+        dueDate:deadline,dueTime:'',kind:'rsvp',rsvpFor:persons.slice()});
+    }
+  }
+}
+function legacyStatusFields(owner,reply,booking){
+  return owner==='gemeinsam'
+    ?{status:legacyStatusFrom(reply.toja,booking.toja),statusToja:legacyStatusFrom(reply.toja,booking.toja),statusJohann:legacyStatusFrom(reply.johann,booking.johann)}
+    :{status:legacyStatusFrom(reply[owner],booking[owner]),statusToja:'',statusJohann:''};
+}
+function replaceEvent(ev){
+  const i=events.findIndex(e=>e.id===ev.id);
+  if(i<0) events.push(ev); else events[i]=ev;
+}
+
+// ── RSVP DIREKT AUS DER LISTE ──────────────────────────────────────────
+// Zu- oder Absage ohne das Termin-Formular: derselbe Dialog wie beim
+// Speichern (schon geantwortet? alles/teilweise?), danach sofort speichern.
+async function quickRsvp(evId,persons,answer){
+  if(!syncGuard()) return;
+  const ev=events.find(e=>e.id===evId);if(!ev||!persons.length) return;
+  const reply={},booking={};
+  participants(ev).forEach(p=>{reply[p]=replyOf(ev,p);booking[p]=bookingOf(ev,p);});
+  persons.forEach(p=>{reply[p]=answer;});
+  const next=JSON.parse(JSON.stringify(ev));
+  next.subevents=next.subevents||[];next.todos=next.todos||[];
+  const rsvpSent=Object.assign({},next.rsvpSent||{});
+  const deadline=ev.rsvpDeadline||'';
+  const dlg=await openRsvpDialog({persons,reply,subevents:next.subevents,deadline,title:ev.title,cancelLabel:'Abbrechen'});
+  if(!dlg) return;
+  applyRsvpResult({persons,reply,dlg,subevents:next.subevents,todos:next.todos,rsvpSent,deadline});
+  Object.assign(next,legacyStatusFields(ev.owner||'gemeinsam',reply,booking),
+    {reply,booking,rsvpSent,sequence:(ev.sequence||0)+1,updatedAt:new Date().toISOString()});
+  if(!await persistEvent(next)){await reloadFromSupabase();return;}
+  replaceEvent(next);saveData();
+  showToast(answer==='zugesagt'?'Zusage eingetragen':'Absage eingetragen');
+  const lines=buildChangeLines(ev,next,{answered:dlg.answered,persons});
+  if(lines.length) logActivity('edit',ev.title,lines.join('\n'),ev.id);
+}
+// Häkchen „an Gastgeber gesendet" (sent=false macht es rückgängig). Erledigt
+// bzw. öffnet auch das zugehörige RSVP-To-do.
+async function setRsvpSent(evId,persons,sent,reopenTodoIds){
+  if(!syncGuard()) return;
+  const ev=events.find(e=>e.id===evId);if(!ev||!persons.length) return;
+  const next=JSON.parse(JSON.stringify(ev));
+  next.rsvpSent=Object.assign({},next.rsvpSent||{});
+  persons.forEach(p=>{next.rsvpSent[p]=sent;});
+  const touched=[];
+  (next.todos||[]).forEach(t=>{
+    if(t.kind!=='rsvp'||!(t.rsvpFor||[]).some(p=>persons.includes(p))) return;
+    if(sent&&!t.done&&(t.rsvpFor||[]).every(p=>next.rsvpSent[p]===true)){t.done=true;touched.push(t.id);}
+    if(!sent&&t.done&&(reopenTodoIds||[]).includes(t.id)){t.done=false;touched.push(t.id);}
+  });
+  next.updatedAt=new Date().toISOString();
+  if(!await persistEvent(next)){await reloadFromSupabase();return;}
+  replaceEvent(next);saveData();
+  const who=persons.length>1?'beide':personLabel(persons[0]);
+  logActivity('edit',ev.title,sent?`RSVP: Rückmeldung an Gastgeber gesendet (${who})`:`RSVP: Rückmeldung doch noch nicht gesendet (${who})`,ev.id);
+  if(sent) showToast('Als gesendet markiert',{label:'Rückgängig',fn:()=>setRsvpSent(evId,persons,false,touched)});
+}
+
 function rsvpTodoText(persons,reply,partial){
   const kinds=[...new Set(persons.map(p=>reply[p]))];
   if(kinds.length===1&&kinds[0]==='zugesagt') return partial?'Teilzusage an Gastgeber senden':'Zusage an Gastgeber senden';
@@ -4361,6 +4615,8 @@ function openRsvpDialog(ctx){
     ctx.subevents.forEach((s,i)=>{checks[i]={};acceptors.forEach(p=>{checks[i][p]=!subDeclined(s,p);});});
     const anyDeclined=ctx.subevents.some(s=>acceptors.some(p=>subDeclined(s,p)));
     _rsvpState={ctx,acceptors,subs,checks,answered:null,scope:anyDeclined?'partial':null};
+    const cancel=document.querySelector('#rsvpModal .modal-footer [data-action="rsvpCancel"]');
+    if(cancel) cancel.textContent=ctx.cancelLabel||'Zurück';
     renderRsvpDialog();
     document.getElementById('rsvpModal').classList.add('open');
   });
@@ -4372,7 +4628,7 @@ function renderRsvpDialog(){
     ?`${ctx.persons.map(personLabel).join(' und ')}: <strong>${RL[ctx.reply[ctx.persons[0]]]}</strong>`
     :ctx.persons.map(p=>`${personLabel(p)}: <strong>${RL[ctx.reply[p]]}</strong>`).join(' · ');
   const btn=(action,val,label,on)=>`<button type="button" class="seg-btn${on?' active':''}" data-action="${action}" data-val="${val}">${label}</button>`;
-  let html=`<div class="rsvp-sub" style="margin:0">${who}${ctx.deadline?` · Frist ${fmtDShort(ctx.deadline)}`:''}</div>`;
+  let html=`<div class="rsvp-sub" style="margin:0">${ctx.title?`<strong>${esc(ctx.title)}</strong><br>`:''}${who}${ctx.deadline?` · Frist ${fmtDShort(ctx.deadline)}`:''}</div>`;
   html+=`<div><div class="rsvp-q">Wurde dem Gastgeber schon geantwortet?</div>
     <div class="rsvp-choice">${btn('rsvpAnswer','1','Ja, ist erledigt',st.answered===true)}${btn('rsvpAnswer','0','Nein, noch nicht',st.answered===false)}</div>
     ${st.answered===false?`<div class="rsvp-note" style="margin-top:8px">Nous legt das To-do „${esc(rsvpTodoText(ctx.persons,ctx.reply,st.scope==='partial'))}" an${ctx.deadline?` (fällig am ${fmtDShort(ctx.deadline)})`:''}. Sobald es abgehakt ist, gilt die Rückmeldung als verschickt.</div>`:''}
@@ -4629,9 +4885,20 @@ function closeConfirmDialog(){
 }
 
 // PREVIEW
+// Termindetails: am Handy als Overlay, am Desktop in der Detailspalte rechts
 function openPreview(id){
   pvId=id;const ev=events.find(e=>e.id===id);if(!ev)return;
+  if(isWide()){showEventInPane(id);return;}
   document.getElementById('pvTitle').textContent=ev.title;
+  document.getElementById('pvBody').innerHTML=previewBodyHtml(ev);
+  hydrateAttachmentImages();
+  const hasMap=eventHasMapData(ev);
+  const pvMapBtn=document.getElementById('pvMapBtn');
+  if(pvMapBtn){pvMapBtn.style.display=hasMap?'':'none';if(hasMap)pvMapBtn.dataset.evId=id;}
+  document.getElementById('previewModal').classList.add('open');
+}
+function previewBodyHtml(ev){
+  const id=ev.id;
   const ds=ev.multiday?`${fmtD(ev.dateFrom)} – ${fmtD(ev.dateTo)}`:fmtD(ev.date);
   const ts=(!ev.allday&&ev.time)?ev.time+' Uhr':'Ganztägig';
   const ownerColors={'toja':'var(--toja-color)','johann':'var(--johann-color)','beide':'var(--purple)'};
@@ -4789,12 +5056,7 @@ function openPreview(id){
       ).join('')+`</div></div>`;
   }
 
-  document.getElementById('pvBody').innerHTML=html;
-  hydrateAttachmentImages();
-  const hasMap=eventHasMapData(ev);
-  const pvMapBtn=document.getElementById('pvMapBtn');
-  if(pvMapBtn){pvMapBtn.style.display=hasMap?'':'none';if(hasMap)pvMapBtn.dataset.evId=id;}
-  document.getElementById('previewModal').classList.add('open');
+  return html;
 }
 function editFromPv(){closeModal('previewModal');openModal(pvId);}
 function openEventMapFromPv(id){closeModal('previewModal');openEventMap(id||pvId);}
@@ -4819,10 +5081,16 @@ function buildSubIcs(parent,s){
 }
 
 
-function showToast(msg){
+function showToast(msg,action){
   const ex=document.querySelector('.toast');if(ex)ex.remove();
   const t=document.createElement('div');t.className='toast';t.textContent=msg;
-  document.body.appendChild(t);setTimeout(()=>t.remove(),2800);
+  if(action){
+    const b=document.createElement('button');
+    b.type='button';b.className='toast-action';b.textContent=action.label;
+    b.addEventListener('click',()=>{t.remove();action.fn();});
+    t.appendChild(b);
+  }
+  document.body.appendChild(t);setTimeout(()=>t.remove(),action?6000:2800);
 }
 
 // ── UNIFIED EVENT DELEGATION ──────────────────────────────────────────────
@@ -4837,9 +5105,11 @@ document.addEventListener('click', e=>{
     // Auth / header
     case 'signIn': signIn(); break;
     case 'toggleHamburger': toggleHamburger(e); break;
+    case 'toggleUserMenu': toggleUserMenu(e); break;
+    case 'openMenuView': openMenuView(t.dataset.tab); break;
     case 'openNewModal': openModal();closeHamburger(); break;
     case 'openInvites': openInvites(); break;
-    case 'openPwModal': openPwModal(false);closeHamburger(); break;
+    case 'openPwModal': openPwModal(false);closeUserMenu(); break;
     case 'forgotPassword': forgotPassword(); break;
     case 'signOut': signOut(); break;
     // Tabs
@@ -4877,8 +5147,11 @@ document.addEventListener('click', e=>{
     case 'rsvpAnswer': case 'rsvpScope': rsvpDialogAction(a,t); break;
     case 'rsvpCancel': closeRsvpDialog(false); break;
     case 'rsvpConfirm': rsvpConfirm(); break;
-    case 'dismissRsvpBanner': dismissRsvpBanner(); break;
-    case 'dismissRsvpItem': e.stopPropagation(); dismissRsvpItem(t.dataset.key); break;
+    case 'toggleRsvpAll': toggleRsvpAll(); break;
+    case 'openConflictDay': openConflictDay(t.dataset.date); break;
+    case 'paneBack': paneBack(); break;
+    case 'markRsvpSent': setRsvpSent(t.dataset.evId,(t.dataset.persons||'').split(',').filter(Boolean),true); break;
+    case 'quickRsvp': quickRsvp(t.dataset.evId,(t.dataset.persons||'').split(',').filter(Boolean),t.dataset.val); break;
     case 'setCalMode': setCalMode(t.dataset.mode); break;
     // Modals
     case 'closeModal': closeModal(t.dataset.modal); break;
