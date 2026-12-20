@@ -551,6 +551,8 @@ function renderActivity(){
   c.innerHTML=acts.map(activityItemHtml).join('');
 }
 let activeStatusFilters=new Set(),activeOwnerFilters=new Set();
+// Suche und offenes Filter-Dropdown in „Alle Termine“ (siehe FILTER / SUCHE)
+let searchQuery='',openFdd=null,_overviewIds=null;
 
 // AUTH
 function detectPerson(user){
@@ -568,6 +570,8 @@ function bindStaticHandlers(){
   q('f_dateTo','change',()=>setSuggestedDateTo(''));
   q('f_location','input',function(){addrSearch(this,'f_location_dd','f_lat','f_lon');});
   q('f_dresscode','input',syncSubDressPlaceholders);
+  q('searchInput','input',onSearchInput);
+  q('searchInput','keydown',e=>{if(e.key==='Escape'){e.preventDefault();if(searchQuery)clearSearch();else e.target.blur();}});
   // Drag-drop on file drop area
   const fd=document.getElementById('fileDropArea');
   if(fd){
@@ -692,8 +696,9 @@ function toggleCardMenu(evId,e){
   document.querySelectorAll('.card-menu.open').forEach(m=>{if(m.id!=='cm_'+evId)m.classList.remove('open');});
   document.getElementById('cm_'+evId)?.classList.toggle('open');
 }
-document.addEventListener('click',()=>{
+document.addEventListener('click',e=>{
   closeHamburger();closeUserMenu();
+  if(!e.target.closest('.fdd')) closeFdd();
   document.querySelectorAll('.card-menu.open').forEach(m=>m.classList.remove('open'));
 });
 
@@ -998,10 +1003,9 @@ function renderTodos(){
   feed.innerHTML=sections||'<div class="aktuell-today-empty" style="margin:20px 0">Keine To-dos vorhanden</div>';
 }
 
-const FILTER_TABS=new Set(['overview','todos']);
 // Feste Tabs; alle übrigen Ansichten öffnen sich über ☰ (MENU_TABS)
-const TABS_ORDER=['aktuell','calendar'];
-const MENU_TABS={todos:'To-dos',overview:'Alle Termine',invites:'Einladungen',kosten:'Kosten'};
+const TABS_ORDER=['aktuell','calendar','overview'];
+const MENU_TABS={todos:'To-dos',invites:'Einladungen',kosten:'Kosten'};
 let timeFilter='all';
 let currentTab='aktuell';
 
@@ -1021,10 +1025,8 @@ function switchTab(n,el){
   document.querySelectorAll('.ham-nav').forEach(x=>x.classList.toggle('active',x.dataset.tab===n));
   document.getElementById('view-'+n).classList.add('active');
   currentTab=n;
-  const toolbar=document.getElementById('filterToolbar');
-  if(toolbar) toolbar.style.display=FILTER_TABS.has(n)?'block':'none';
-  const timeRow=document.getElementById('timeFilterRow');
-  if(timeRow) timeRow.style.display=n==='overview'?'flex':'none';
+  openFdd=null;
+  if(n==='overview'||n==='todos') renderFilterBars();
   if(n==='calendar') renderCal();
   else if(n==='aktuell') renderAktuell();
   else if(n==='todos') renderTodos();
@@ -1773,45 +1775,180 @@ function renderAktuell(){
   feed.innerHTML=html;
 }
 
-// FILTER — multi-select, two groups: status + owner
-function toggleFilter(key,el){
-  const [group,val]=key.split(':');
-  if(group==='status'){
-    if(val==='all'){
-      activeStatusFilters.clear();
-      // deactivate all status chips, activate "Alle"
-      document.querySelectorAll('[data-filter^="status:"]').forEach(c=>c.classList.remove('active'));
-      el.classList.add('active');
-    } else {
-      // deactivate "Alle"
-      document.querySelector('[data-filter="status:all"]').classList.remove('active');
-      if(activeStatusFilters.has(val)){
-        activeStatusFilters.delete(val);el.classList.remove('active');
-        if(activeStatusFilters.size===0){
-          document.querySelector('[data-filter="status:all"]').classList.add('active');
-        }
-      } else {
-        activeStatusFilters.add(val);el.classList.add('active');
-      }
-    }
-  } else if(group==='owner'){
-    if(activeOwnerFilters.has(val)){
-      activeOwnerFilters.delete(val);el.classList.remove('active');
-    } else {
-      activeOwnerFilters.add(val);el.classList.add('active');
-    }
+// ── FILTER (Dropdowns) ────────────────────────────────────────────────
+// Status und Wer sind Mehrfachauswahl, der Zeitraum eine Einfachauswahl.
+// Die Leisten in „Alle Termine“ und „To-dos“ teilen sich denselben Zustand;
+// Status und Wer wirken wie bisher auch auf Kalender und Aktuell.
+const TIME_OPTS=[['all','Alle'],['upcoming','Anstehend'],['past','Vergangen']];
+const STATUS_OPTS=[['r-blocker','Blocker'],['r-ausstehend','Ausstehend'],['r-zugesagt','Zugesagt'],['r-abgesagt','Abgesagt'],['b-teilweise','Teilweise gebucht'],['b-final','Final']];
+const OWNER_OPTS=[['gemeinsam','Gemeinsam'],['toja','Toja'],['johann','Johann']];
+function filtersActive(){return timeFilter!=='all'||activeStatusFilters.size>0||activeOwnerFilters.size>0;}
+function fddItem(group,val,label,sel){
+  return `<div class="fdd-item${sel?' sel':''}" role="option" aria-selected="${sel}" data-action="pickFilter" data-group="${group}" data-val="${val}"><span class="fdd-check">${sel?svgIcon('check'):''}</span>${esc(label)}</div>`;
+}
+function fddHtml(scope,key,label,summary,items){
+  const id=scope+':'+key,open=openFdd===id;
+  return `<div class="fdd${open?' open':''}">
+    <button type="button" class="fdd-btn${summary?' on':''}" data-action="toggleFdd" data-dd="${id}" aria-haspopup="listbox" aria-expanded="${open}">${esc(label)}${summary?`: <b>${esc(summary)}</b>`:''}<span class="fdd-caret">▾</span></button>
+    <div class="fdd-menu" role="listbox">${items}</div>
+  </div>`;
+}
+function multiSummary(set,opts){
+  if(!set.size) return '';
+  const labels=opts.filter(([v])=>set.has(v)).map(([,l])=>l);
+  return labels.length<=2?labels.join(', '):labels.length+' gewählt';
+}
+function filterBarHtml(scope){
+  let html='';
+  if(scope==='overview'){
+    html+=fddHtml(scope,'time','Zeitraum',timeFilter==='all'?'':TIME_OPTS.find(o=>o[0]===timeFilter)[1],
+      TIME_OPTS.map(([v,l])=>fddItem('time',v,l,timeFilter===v)).join(''));
   }
+  html+=fddHtml(scope,'status','Status',multiSummary(activeStatusFilters,STATUS_OPTS),
+    fddItem('status','all','Alle',!activeStatusFilters.size)
+    +`<div class="fdd-sep">Rückmeldung</div>`+STATUS_OPTS.slice(0,4).map(([v,l])=>fddItem('status',v,l,activeStatusFilters.has(v))).join('')
+    +`<div class="fdd-sep">Buchung</div>`+STATUS_OPTS.slice(4).map(([v,l])=>fddItem('status',v,l,activeStatusFilters.has(v))).join(''));
+  html+=fddHtml(scope,'owner','Wer',multiSummary(activeOwnerFilters,OWNER_OPTS),
+    fddItem('owner','all','Alle',!activeOwnerFilters.size)+OWNER_OPTS.map(([v,l])=>fddItem('owner',v,l,activeOwnerFilters.has(v))).join(''));
+  const anything=filtersActive()||(scope==='overview'&&searchQuery.trim());
+  if(anything) html+=`<button type="button" class="fdd-reset" data-action="resetFilters" data-scope="${scope}">Zurücksetzen</button>`;
+  return html;
+}
+function renderFilterBars(){
+  ['overview','todos'].forEach(sc=>{const c=document.getElementById(sc+'Filters');if(c)c.innerHTML=filterBarHtml(sc);});
+}
+function toggleFdd(id,e){
+  e.stopPropagation();
+  openFdd=openFdd===id?null:id;
+  renderFilterBars();
+}
+function closeFdd(){if(openFdd){openFdd=null;renderFilterBars();}}
+function afterFilterChange(){
   renderAll();
   try{if(document.getElementById('view-calendar').classList.contains('active'))renderCal();}catch(e){console.warn('[nous] renderCal fehlgeschlagen',e);}
   try{if(document.getElementById('view-aktuell').classList.contains('active'))renderAktuell();}catch(e){console.warn('[nous] renderAktuell fehlgeschlagen',e);}
   try{if(document.getElementById('view-todos').classList.contains('active'))renderTodos();}catch(e){console.warn('[nous] renderTodos fehlgeschlagen',e);}
+  renderFilterBars();
+  renderDetailPane();
+}
+function pickFilter(group,val,e){
+  e.stopPropagation();
+  if(group==='time'){timeFilter=val;openFdd=null;}
+  else{
+    const set=group==='status'?activeStatusFilters:activeOwnerFilters;
+    if(val==='all') set.clear();
+    else if(set.has(val)) set.delete(val); else set.add(val);
+  }
+  afterFilterChange();
+}
+function resetFilters(){
+  timeFilter='all';activeStatusFilters.clear();activeOwnerFilters.clear();openFdd=null;
+  setSearchQuery('');
+  afterFilterChange();
 }
 
-function toggleTimeFilter(key){
-  const val=key.split(':')[1];
-  timeFilter=val;
-  document.querySelectorAll('[data-filter^="time:"]').forEach(c=>c.classList.toggle('active',c.dataset.filter===key));
-  renderAll();
+// ── SUCHE ──────────────────────────────────────────────────────────────
+// Durchsucht Titel, Ort, Personen, Dresscode, Notizen, Sub-Events, Unterkünfte,
+// Transport, To-dos und die Feiertage, auf die ein Termin fällt („Weihnachten“
+// findet so auch Termine am 1./2. Weihnachtstag). Groß-/Kleinschreibung und
+// Akzente spielen keine Rolle; mehrere Wörter müssen alle vorkommen.
+function normSearch(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/ß/g,'ss');}
+function searchWords(q){return normSearch(q).split(/\s+/).filter(Boolean);}
+function plainText(html){
+  return String(html||'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>')
+    .replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
+}
+function searchFields(ev){
+  const f=[];
+  const add=(label,text)=>{const t=String(text==null?'':text).trim();if(t)f.push({label,text:t,n:normSearch(t)});};
+  add('title',ev.title);
+  add('Ort',ev.location);
+  add('Wer',OL[ev.owner||'gemeinsam']);
+  add('Dresscode',ev.dresscode);
+  add('Notizen',plainText(ev.notes));
+  (ev.subevents||[]).forEach(sub=>{
+    const n=sub.title||'Sub-Event';
+    add('Sub-Event',sub.title);add('Ort ('+n+')',sub.location);add('Notiz ('+n+')',sub.note);add('Dresscode ('+n+')',sub.dresscode);
+    (sub.todos||[]).forEach(t=>add('To-do',t.text));
+  });
+  (ev.accommodations||[]).forEach(a=>{add('Unterkunft',a.name);add('Unterkunft',a.addr);});
+  const tr=ev.transport||{};
+  PERSONS.forEach(p=>['an','ab'].forEach(dir=>((tr[p]||{})[dir]||[]).forEach(leg=>{
+    const d=leg.data||{};
+    add('Transport',[d.num,d.from,d.to].filter(Boolean).join(' · '));
+    add('Transport',leg.note);
+  })));
+  (ev.todos||[]).forEach(t=>add('To-do',t.text));
+  // Feiertage im Zeitraum (höchstens 31 Tage)
+  const from=evFirstDate(ev),to=evLastDate(ev);
+  if(from){
+    const d=new Date(from+'T00:00:00');
+    for(let k=0;k<31;k++){
+      const ds=_ds(d);if(to&&ds>to||!to&&k>0)break;
+      const hol=getHolidays(d.getFullYear())[ds];
+      if(hol) add('Feiertag',hol.name);
+      d.setDate(d.getDate()+1);
+    }
+  }
+  return f;
+}
+// null = kein Treffer, sonst die Fundstellen, die auf der Karte nicht ohnehin stehen
+function searchEvent(ev,words){
+  const f=searchFields(ev);
+  if(!words.every(w=>f.some(x=>x.n.includes(w)))) return null;
+  const visible=f.filter(x=>x.label==='title'||x.label==='Ort'||x.label==='Wer');
+  const rest=words.filter(w=>!visible.some(x=>x.n.includes(w)));
+  const hits=[];
+  f.forEach(x=>{
+    if(x.label==='title'||x.label==='Ort'||x.label==='Wer') return;
+    if(rest.some(w=>x.n.includes(w))&&!hits.some(h=>h.label===x.label&&h.text===x.text)) hits.push(x);
+  });
+  return {hits};
+}
+// Suchbegriffe im Text markieren (auch wenn sie sich nur in Akzenten unterscheiden)
+function highlightText(text,words){
+  text=String(text||'');
+  if(!words||!words.length) return esc(text);
+  let norm='';const map=[];
+  for(let i=0;i<text.length;i++){const n=normSearch(text[i]);for(let k=0;k<n.length;k++){norm+=n[k];map.push(i);}}
+  const ranges=[];
+  words.forEach(w=>{let at=norm.indexOf(w);while(w&&at>=0){ranges.push([map[at],map[at+w.length-1]+1]);at=norm.indexOf(w,at+w.length);}});
+  if(!ranges.length) return esc(text);
+  ranges.sort((a,b)=>a[0]-b[0]);
+  const merged=[];ranges.forEach(r=>{const l=merged[merged.length-1];if(l&&r[0]<=l[1])l[1]=Math.max(l[1],r[1]);else merged.push([...r]);});
+  let out='',pos=0;
+  merged.forEach(([a,b])=>{out+=esc(text.slice(pos,a))+'<mark class="hl">'+esc(text.slice(a,b))+'</mark>';pos=b;});
+  return out+esc(text.slice(pos));
+}
+function searchHitHtml(r,words){
+  if(!r||!r.hits.length) return '';
+  const shown=r.hits.slice(0,2).map(h=>`<span class="sh-label">${esc(h.label)}:</span> ${highlightText(h.text.length>80?h.text.slice(0,80)+'…':h.text,words)}`);
+  return `<div class="search-hit">${shown.join(' · ')}${r.hits.length>2?` · +${r.hits.length-2}`:''}</div>`;
+}
+let _searchT=null;
+function setSearchQuery(q){
+  searchQuery=q;
+  const inp=document.getElementById('searchInput');
+  if(inp&&inp.value!==q) inp.value=q;
+  const clr=document.querySelector('.search-clear');
+  if(clr) clr.style.display=q?'':'none';
+}
+function onSearchInput(e){
+  setSearchQuery(e.target.value);
+  clearTimeout(_searchT);
+  _searchT=setTimeout(()=>{renderAll();renderFilterBars();renderDetailPane();},150);
+}
+function clearSearch(){
+  setSearchQuery('');renderAll();renderFilterBars();renderDetailPane();
+  document.getElementById('searchInput')?.focus();
+}
+// Lupe im Header (und „/“ bzw. Strg/⌘+K): öffnet „Alle Termine“ mit dem Suchfeld
+function openSearch(){
+  closeHamburger();closeUserMenu();
+  if(currentTab!=='overview') switchTab('overview');
+  window.scrollTo(0,0);
+  const inp=document.getElementById('searchInput');
+  if(inp){inp.focus();inp.select();}
 }
 
 function filtered(){
@@ -2274,16 +2411,36 @@ function timeToMin(t){if(!t)return -1;const[h,m]=t.split(':').map(Number);return
 function renderAll(){
   const now=todayStr();
   let list=filtered();
-  if(timeFilter==='upcoming'){
-    list=list.filter(e=>(e.date||e.dateTo||e.dateFrom||'')>=now);
-    list.sort((a,b)=>(a.date||a.dateFrom||'').localeCompare(b.date||b.dateFrom||''));
-  } else if(timeFilter==='past'){
-    list=list.filter(e=>{const d=e.multiday?(e.dateTo||e.dateFrom||''):(e.date||'');return d&&d<now;});
-    list.sort((a,b)=>(b.date||b.dateFrom||'').localeCompare(a.date||a.dateFrom||''));
-  } else {
-    list.sort((a,b)=>(a.date||a.dateFrom||'').localeCompare(b.date||b.dateFrom||''));
+  const words=searchWords(searchQuery);
+  const results=new Map();
+  if(words.length) list=list.filter(e=>{const r=searchEvent(e,words);if(r)results.set(e.id,r);return !!r;});
+  // Zuerst anstehende (auch laufende) chronologisch, dann vergangene, die jüngsten zuerst
+  const isPast=e=>{const d=evLastDate(e);return !!d&&d<now;};
+  const startKey=e=>(evPrimaryDate(e)||'9999')+' '+(e.allday||!e.time?'':e.time);
+  let upcoming=list.filter(e=>!isPast(e)).sort((a,b)=>startKey(a).localeCompare(startKey(b)));
+  let past=list.filter(isPast).sort((a,b)=>startKey(b).localeCompare(startKey(a)));
+  if(timeFilter==='upcoming') past=[];
+  else if(timeFilter==='past') upcoming=[];
+  _overviewIds=[...upcoming,...past].map(e=>e.id);
+  const c=document.getElementById('eventList');
+  if(c){
+    const opts=words.length?{words,results}:null;
+    let html='';
+    const total=upcoming.length+past.length;
+    if(words.length||filtersActive()){
+      html+=`<div class="search-summary">${total?`${total} ${words.length?'Treffer':total===1?'Termin':'Termine'}`:''}</div>`;
+    }
+    if(!total){
+      html+=words.length
+        ?`<div class="empty-state"><div class="empty-title">Keine Treffer für „${esc(searchQuery.trim())}“</div><div class="empty-sub">Andere Schreibweise versuchen oder Filter zurücksetzen.</div></div>`
+        :filtersActive()
+          ?`<div class="empty-state"><div class="empty-title">Keine Termine</div><div class="empty-sub">Mit diesen Filtern gibt es nichts anzuzeigen.</div></div>`
+          :`<div class="empty-state"><div class="empty-title">Keine Termine</div><div class="empty-sub">Erstelle deinen ersten gemeinsamen Termin</div></div>`;
+    }
+    if(upcoming.length) html+=`<div class="tl-section-head">Anstehend <span>${upcoming.length}</span></div>`+timelineHtml(upcoming,false,opts);
+    if(past.length) html+=`<div class="tl-section-head">Vergangen <span>${past.length}</span></div>`+timelineHtml(past,true,opts);
+    c.innerHTML=html;
   }
-  renderTimeline('eventList',list);
   detectConflicts();
 }
 
@@ -2291,10 +2448,15 @@ function renderTimeline(cid,list){
   const c=document.getElementById(cid);
   if(!c)return;
   if(!list.length){c.innerHTML=`<div class="empty-state"><div class="empty-title">Keine Termine</div><div class="empty-sub">Erstelle deinen ersten gemeinsamen Termin</div></div>`;return;}
-
+  c.innerHTML=timelineHtml(list,false,null);
+}
+// Nach Tagen gruppiert; newestFirst dreht die Reihenfolge der Tage um
+function timelineHtml(list,newestFirst,opts){
   const groups={};
   list.forEach(ev=>{const d=evPrimaryDate(ev)||'';if(!groups[d])groups[d]=[];groups[d].push(ev);});
-  const sortedDates=Object.keys(groups).sort();
+  const sortedDates=Object.keys(groups).sort((a,b)=>(a||'9999').localeCompare(b||'9999'));
+  if(newestFirst) sortedDates.reverse();
+  const card=e=>renderCard(e,opts?{words:opts.words,hit:searchHitHtml(opts.results.get(e.id),opts.words)}:null);
 
   let html='';
   sortedDates.forEach(d=>{
@@ -2302,7 +2464,7 @@ function renderTimeline(cid,list){
       const at=timeToMin(a.time),bt=timeToMin(b.time);
       if(at===-1&&bt===-1)return 0;if(at===-1)return 1;if(bt===-1)return -1;return at-bt;
     });
-    if(d) html+=`<div class="tl-date-head"><span>${fmtD(d)}</span></div>`;
+    html+=`<div class="tl-date-head"><span>${d?fmtD(d):'Ohne Datum'}</span></div>`;
 
     // Pair overlapping timed events (within 60 min) into 2-col rows
     const rows=[];
@@ -2318,13 +2480,13 @@ function renderTimeline(cid,list){
     });
     rows.forEach(row=>{
       if(row.length===2){
-        html+=`<div class="tl-row-2">${row.map(e=>`<div class="tl-col">${renderCard(e)}</div>`).join('')}</div>`;
+        html+=`<div class="tl-row-2">${row.map(e=>`<div class="tl-col">${card(e)}</div>`).join('')}</div>`;
       } else {
-        html+=renderCard(row[0]);
+        html+=card(row[0]);
       }
     });
   });
-  c.innerHTML=html;
+  return html;
 }
 
 function renderList(cid,list){
@@ -2343,7 +2505,7 @@ function rsvpCardLine(e){
   const who=participants(e).length>1&&open.length<participants(e).length?' ('+open.map(personLabel).join(', ')+')':'';
   return `<div class="card-rsvp ${rsvpUrgency(days)}">RSVP bis ${fmtDShort(e.rsvpDeadline)} · ${rsvpDueText(days)}${who}</div>`;
 }
-function renderCard(e){
+function renderCard(e,opts){
   const isM=e.multiday;
   const ds=isM?`${fmtD(e.dateFrom)} – ${fmtD(e.dateTo)}`:fmtD(e.date);
   const ppHtml=personDatesHtml(e);
@@ -2477,7 +2639,7 @@ function renderCard(e){
     <div class="card-header" style="${bulkMode?'padding-left:38px':''}">
       <div class="card-left">
         <div class="card-title-row">
-          <div class="card-title">${esc(e.title)}</div>
+          <div class="card-title">${opts&&opts.words?highlightText(e.title,opts.words):esc(e.title)}</div>
           <span class="badge ${OC[e.owner||'gemeinsam']}">${OL[e.owner||'gemeinsam']}</span>
         </div>
         <div class="card-meta">
@@ -2488,6 +2650,7 @@ function renderCard(e){
         ${e.location?`<div class="card-meta" style="margin-top:2px">${navLink(e.location)}</div>`:''}
         ${e.dresscode&&!(e.subevents&&e.subevents.length)?`<div class="card-meta" style="margin-top:2px"><span class="dress-tag" style="margin-left:0">${esc(e.dresscode)}</span></div>`:''}
         ${rsvpLine}
+        ${opts&&opts.hit||''}
       </div>
       <div class="card-right">
         ${statusBadges}
@@ -2869,6 +3032,15 @@ function renderDetailPane(){
   let st=paneState[currentTab];
   if(st&&st.mode==='event'&&!events.some(e=>e.id===st.id)) st=paneState[currentTab]=st.back||null; // gelöscht
   if(!st&&currentTab==='calendar') st={mode:'day',ds:selCalDay||todayStr()};
+  // In „Alle Termine“ nur, was die Liste (Suche/Filter) gerade zeigt
+  if(currentTab==='overview'&&_overviewIds&&(searchQuery.trim()||filtersActive())){
+    if(st&&st.mode==='event'&&!_overviewIds.includes(st.id)) st=null;
+    if(!st&&_overviewIds.length) st={mode:'event',id:_overviewIds[0],back:null};
+    if(!st){
+      pane.innerHTML=`<div class="dp-empty"><div class="dp-empty-icon">${svgIcon('calendar')}</div>Keine passenden Termine.</div>`;
+      markActiveEvent(null);return;
+    }
+  }
   if(!st){const n=nextUpcomingEvent();if(n) st={mode:'event',id:n.id,back:null,auto:true};}
   if(!st){
     pane.innerHTML=`<div class="dp-empty"><div class="dp-empty-icon">${svgIcon('calendar')}</div>Termin auswählen, um die Details hier zu sehen.</div>`;
@@ -2896,6 +3068,81 @@ function renderDetailPane(){
   hydrateAttachmentImages();
 }
 WIDE_MQ.addEventListener('change',()=>{renderEverything();});
+
+// ── OVERLAY-SCROLLBALKEN ───────────────────────────────────────────────
+// Am Rechner (Maus/Trackpad) ersetzen schlanke Balken über dem Inhalt die
+// festen Scrollleisten von Jahreskalender und Detailspalte. Sie erscheinen
+// nur, wenn tatsächlich gescrollt wird (oder die Maus an den Rand fährt, um
+// einen Balken greifen zu können), und blenden danach wieder aus. Auf
+// Touch-Geräten bleibt es bei den eingebauten Balken des Systems.
+const FINE_MQ=window.matchMedia('(hover:hover) and (pointer:fine)');
+let _lastUserInput=0;
+['wheel','keydown','pointerdown','touchstart'].forEach(t=>window.addEventListener(t,()=>{_lastUserInput=Date.now();},{passive:true,capture:true}));
+const _osHosts=[];
+function attachOverlayScroll(el){
+  if(!el||el._os) return;
+  const v=document.createElement('div');v.className='os-thumb os-v';
+  const h=document.createElement('div');h.className='os-thumb os-h';
+  document.body.append(v,h);
+  const os={el,v,h,timer:null,drag:null,near:false};
+  el._os=os;_osHosts.push(os);
+  const syncHost=()=>el.classList.toggle('os-host',FINE_MQ.matches);
+  syncHost();FINE_MQ.addEventListener('change',syncHost);
+  os.update=()=>{
+    const r=el.getBoundingClientRect();
+    const usable=FINE_MQ.matches&&r.width>0&&r.height>0&&el.offsetParent!==null;
+    const sh=el.scrollHeight,ch=el.clientHeight,sw=el.scrollWidth,cw=el.clientWidth;
+    // Laufen beide Balken, bleibt unten rechts eine Ecke frei
+    const both=sh>ch+1&&sw>cw+1,trV=ch-6-(both?8:0),trH=cw-6-(both?8:0);
+    os.trV=trV;os.trH=trH;
+    if(usable&&sh>ch+1){
+      const len=Math.max(32,trV*ch/sh),top=r.top+3+(trV-len)*(el.scrollTop/(sh-ch));
+      Object.assign(v.style,{display:'block',left:(r.right-10)+'px',top:top+'px',height:len+'px'});
+    } else v.style.display='none';
+    if(usable&&sw>cw+1){
+      const len=Math.max(32,trH*cw/sw),left=r.left+3+(trH-len)*(el.scrollLeft/(sw-cw));
+      Object.assign(h.style,{display:'block',top:(r.bottom-10)+'px',left:left+'px',width:len+'px'});
+    } else h.style.display='none';
+  };
+  const hideLater=()=>{
+    clearTimeout(os.timer);
+    os.timer=setTimeout(()=>{if(!os.drag&&!os.near){v.classList.remove('vis');h.classList.remove('vis');}},900);
+  };
+  os.show=()=>{os.update();v.classList.add('vis');h.classList.add('vis');hideLater();};
+  // Nur echtes Scrollen zeigt die Balken, nicht das Springen beim Neuzeichnen
+  el.addEventListener('scroll',()=>{
+    if(os.drag||Date.now()-_lastUserInput<1200) os.show(); else if(v.classList.contains('vis')||h.classList.contains('vis')) os.update();
+  },{passive:true});
+  // Maus nahe am rechten/unteren Rand: Balken einblenden, damit man ihn greifen kann
+  el.addEventListener('mousemove',e=>{
+    const r=el.getBoundingClientRect();
+    const near=(el.scrollHeight>el.clientHeight+1&&r.right-e.clientX<16)||(el.scrollWidth>el.clientWidth+1&&r.bottom-e.clientY<16);
+    if(near&&!os.near){os.near=true;os.show();}
+    else if(!near&&os.near){os.near=false;hideLater();}
+  });
+  el.addEventListener('mouseleave',()=>{if(os.near){os.near=false;hideLater();}});
+  // Ziehen am Balken
+  [[v,'y'],[h,'x']].forEach(([th,axis])=>{
+    th.addEventListener('mouseenter',()=>{os.near=true;clearTimeout(os.timer);});
+    th.addEventListener('mouseleave',()=>{os.near=false;if(!os.drag)hideLater();});
+    th.addEventListener('pointerdown',e=>{
+      e.preventDefault();th.setPointerCapture(e.pointerId);th.classList.add('drag');
+      os.drag={axis,start:axis==='y'?e.clientY:e.clientX,pos:axis==='y'?el.scrollTop:el.scrollLeft};
+    });
+    th.addEventListener('pointermove',e=>{
+      if(!os.drag||os.drag.axis!==axis) return;
+      const d=(axis==='y'?e.clientY:e.clientX)-os.drag.start;
+      if(axis==='y'){const len=parseFloat(v.style.height)||32;el.scrollTop=os.drag.pos+d*(el.scrollHeight-el.clientHeight)/Math.max(1,(os.trV||0)-len);}
+      else{const len=parseFloat(h.style.width)||32;el.scrollLeft=os.drag.pos+d*(el.scrollWidth-el.clientWidth)/Math.max(1,(os.trH||0)-len);}
+    });
+    const end=e=>{if(!os.drag)return;os.drag=null;th.classList.remove('drag');try{th.releasePointerCapture(e.pointerId);}catch(_){}hideLater();};
+    th.addEventListener('pointerup',end);th.addEventListener('pointercancel',end);
+  });
+}
+// Seite gescrollt oder Fenster verändert: sichtbare Balken mitführen
+['scroll','resize'].forEach(t=>window.addEventListener(t,()=>_osHosts.forEach(os=>{if(os.v.classList.contains('vis')||os.h.classList.contains('vis'))os.update();}),{passive:true}));
+attachOverlayScroll(document.getElementById('yearCal'));
+attachOverlayScroll(document.getElementById('detailPane'));
 let _resizeT=null;
 window.addEventListener('resize',()=>{clearTimeout(_resizeT);_resizeT=setTimeout(()=>{
   if(currentTab!=='calendar'||calMode!=='year') return;
@@ -5114,9 +5361,12 @@ document.addEventListener('click', e=>{
     case 'signOut': signOut(); break;
     // Tabs
     case 'switchTab': switchTab(t.dataset.tab,t); break;
-    // Filters
-    case 'toggleFilter': toggleFilter(t.dataset.filter,t); break;
-    case 'toggleTimeFilter': toggleTimeFilter(t.dataset.filter); break;
+    // Filter und Suche
+    case 'toggleFdd': toggleFdd(t.dataset.dd,e); break;
+    case 'pickFilter': pickFilter(t.dataset.group,t.dataset.val,e); break;
+    case 'resetFilters': resetFilters(); break;
+    case 'clearSearch': clearSearch(); break;
+    case 'openSearch': e.stopPropagation(); openSearch(); break;
     // Banners / nav
     case 'datesFromTransport': datesFromTransport(t.dataset.person); break;
     case 'addExpense': addExpense(); break;
@@ -5252,6 +5502,18 @@ document.addEventListener('keydown', e=>{
     e.preventDefault();
     openPreview(t.dataset.evId);
   }
+});
+
+// Suche per Tastatur: „/“ oder Strg/⌘+K (nicht beim Tippen in Feldern)
+document.addEventListener('keydown',e=>{
+  const k=e.key;
+  const typing=e.target.closest('input,textarea,select,[contenteditable="true"],.ql-editor');
+  const modalOpen=document.querySelector('.modal-overlay.open,.confirm-overlay.open');
+  if(((k==='k'||k==='K')&&(e.metaKey||e.ctrlKey))||(k==='/'&&!typing&&!e.metaKey&&!e.ctrlKey&&!e.altKey)){
+    if(modalOpen||!document.getElementById('app').classList.contains('visible')) return;
+    e.preventDefault();openSearch();
+  }
+  if(k==='Escape'&&openFdd) closeFdd();
 });
 
 // Ausgeblendete Funktionen abschalten, sobald das Markup steht.

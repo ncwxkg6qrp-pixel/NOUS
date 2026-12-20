@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23115ea3'/%3E%3Ctext x='16' y='23' font-family='Nunito,Arial,sans-serif' font-size='20' font-weight='700' fill='white' text-anchor='middle'%3EN%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -60,12 +60,21 @@
   --gelb-soft:#fefce0;
   --purple:#5c2e91;
   --purple-soft:#ede8f8;
-  --toja-color:#c0255a;
-  --toja-soft:#fdedf3;
+  /* Toja: helleres, klar rosafarbenes Pink (statt Karminrot), damit es sich
+     deutlich vom Rot für „Ausstehend“ und Konflikte abhebt. Weiße Schrift
+     darauf erreicht noch 4,5:1 Kontrast. */
+  --toja-color:#d63384;
+  --toja-soft:#fdeaf4;
   --johann-color:#1464b4;
   --johann-soft:#ddeeff;
   --radius:12px;
   --radius-sm:6px;
+  /* Safe Area (Notch, Statusleiste, Home-Leiste) und seitlicher Rand */
+  --sat:env(safe-area-inset-top,0px);
+  --sab:env(safe-area-inset-bottom,0px);
+  --hpad:16px;
+  --padL:max(var(--hpad),env(safe-area-inset-left,0px));
+  --padR:max(var(--hpad),env(safe-area-inset-right,0px));
   --shadow:0 2px 8px rgba(0,0,0,0.08);
   --shadow-md:0 4px 16px rgba(0,0,0,0.12);
 }
@@ -842,7 +851,8 @@ textarea{resize:vertical;min-height:64px}
 .dp-btn{min-height:34px;padding:0 14px;font-size:.8rem;border-radius:8px}
 .dp-auto{font-size:.7rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin-top:4px}
 .dp-body{padding:14px 18px 18px}
-.dp-day{padding:14px 16px}
+.dp-day{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.dp-day .cal-day-title{margin-bottom:0}
 .dp-empty{padding:48px 24px;text-align:center;color:var(--text3);font-size:.85rem}
 .dp-empty-icon svg{width:34px;height:34px;stroke:var(--border2);fill:none;stroke-width:1.6;margin-bottom:10px}
 .dp-empty-small{font-size:.8rem;color:var(--text3);padding:6px 0}
@@ -851,15 +861,14 @@ textarea{resize:vertical;min-height:64px}
 /* Liste links, Details rechts: Desktop sowie iPad/iPhone im Querformat.
    Gleiche Bedingung wie WIDE_MQ in app.js. */
 @media (orientation:landscape) and (min-width:640px){
-  header{padding:0 24px}
+  :root{--hpad:24px}
   .header-inner,.tabs,.toolbar,.sync-warning,.bulk-bar{max-width:none}
-  .tabs{padding:0 24px}
-  .toolbar{padding:8px 24px}
-  .sync-warning{margin:8px 24px 0}
-  .main-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,1.1fr);gap:24px;padding:0 24px;align-items:start}
+  .sync-warning{margin:8px var(--padR) 0 var(--padL)}
+  .main-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,1.1fr);gap:24px;padding:0 var(--padR) 0 var(--padL);align-items:start}
   .main-wrap[data-tab="calendar"]{grid-template-columns:minmax(0,1fr) 360px}
   .main-wrap .view{max-width:none;margin:0;padding:16px 0 24px}
-  .detail-pane{display:block;position:sticky;top:60px;margin:16px 0 24px;max-height:calc(100dvh - 76px);overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+  .main-wrap .list-tools{margin:-16px 0 6px;padding:12px 0 8px}
+  .detail-pane{display:block;position:sticky;top:calc(60px + var(--sat));margin:16px 0 24px;max-height:calc(100dvh - 76px - var(--sat));overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
   #calDayEvents{display:none}
   .cal-cell{min-height:max(104px,var(--cell-min,0px))}
   .yc-scroll{--ych:64px;height:calc(100dvh - 230px);max-height:none}
@@ -868,11 +877,8 @@ textarea{resize:vertical;min-height:64px}
 /* Schmaler Querformat-Bildschirm (iPhone quer, iPad Mini quer): weniger Rand,
    schmalere Detailspalte. */
 @media (orientation:landscape) and (min-width:640px) and (max-width:1023px){
-  header{padding:0 16px}
-  .tabs{padding:0 16px}
-  .toolbar{padding:8px 16px}
-  .sync-warning{margin:8px 16px 0}
-  .main-wrap{grid-template-columns:minmax(0,1fr) minmax(300px,1fr);gap:16px;padding:0 16px}
+  :root{--hpad:16px}
+  .main-wrap{grid-template-columns:minmax(0,1fr) minmax(300px,1fr);gap:16px}
   .main-wrap[data-tab="calendar"]{grid-template-columns:minmax(0,1fr) 300px}
   /* Terminkarten in der schmalen Spalte: Status unter den Titel statt daneben */
   .detail-pane .card-header{flex-wrap:wrap;row-gap:6px}
@@ -884,12 +890,73 @@ textarea{resize:vertical;min-height:64px}
    Monatsnavigation scrollt mit der Seite weg. */
 @media (orientation:landscape) and (min-width:640px) and (max-height:600px){
   .main-wrap .view{padding:10px 0 16px}
-  .detail-pane{top:56px;margin:10px 0 16px;max-height:calc(100dvh - 66px)}
+  .main-wrap .list-tools{margin-top:-10px;padding-top:8px}
+  .detail-pane{top:calc(56px + var(--sat));margin:10px 0 16px;max-height:calc(100dvh - 66px - var(--sat))}
   .dp-head{padding:10px 14px 8px}
   .cal-nav{padding:6px 10px;margin-bottom:8px}
   .cal-cell{min-height:max(52px,var(--cell-min,0px))}
   .yc-scroll{--ych:52px;height:calc(100dvh - 66px);min-height:220px}
 }
+/* Lupe im Header */
+.hbtn-icon{width:36px;padding:0}
+.hbtn-icon svg{width:17px;height:17px}
+/* Suche und Filter über den Listen (Alle Termine, To-dos) */
+.list-tools{position:sticky;top:calc(48px + var(--sat));z-index:20;background:var(--bg);margin:-14px -16px 6px;padding:10px 16px 8px;display:flex;flex-direction:column;gap:8px}
+.list-tools::after{content:'';position:absolute;left:0;right:0;bottom:-10px;height:10px;background:linear-gradient(var(--bg),rgba(243,244,246,0));pointer-events:none}
+.search-field{position:relative;display:flex;align-items:center}
+.search-field svg{position:absolute;left:12px;width:17px;height:17px;color:var(--text3);pointer-events:none}
+.search-field input{width:100%;height:42px;border:1.5px solid var(--border);border-radius:10px;background:var(--surface);padding:0 38px 0 38px;font-family:'Nunito',sans-serif;font-size:16px;font-weight:600;color:var(--text);outline:none;-webkit-appearance:none;appearance:none;transition:border-color .15s,box-shadow .15s}
+.search-field input::placeholder{color:var(--text3);font-weight:500}
+.search-field input:focus{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-soft)}
+.search-field input::-webkit-search-cancel-button{display:none}
+.search-clear{position:absolute;right:6px;width:30px;height:30px;border:none;border-radius:50%;background:var(--surface2);color:var(--text2);font-size:1.1rem;line-height:1;cursor:pointer;font-family:inherit}
+.search-clear:hover{background:var(--border)}
+.fdd-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fdd{position:relative}
+.fdd-btn{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 10px 0 12px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text2);font-family:'Nunito',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.fdd-btn b{color:var(--blue2);font-weight:800}
+.fdd-btn.on{border-color:var(--blue);background:var(--blue-soft);color:var(--blue2)}
+.fdd-caret{font-size:.7rem;color:var(--text3);margin-left:2px}
+.fdd.open .fdd-btn{border-color:var(--blue)}
+.fdd-menu{display:none;position:absolute;top:calc(100% + 4px);left:0;min-width:190px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-md);padding:4px;z-index:30}
+.fdd.open .fdd-menu{display:block;animation:slideUp .12s ease}
+.fdd-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:7px;font-size:.84rem;font-weight:600;color:var(--text);cursor:pointer;white-space:nowrap}
+.fdd-item:hover{background:var(--surface2)}
+.fdd-item.sel{color:var(--blue2)}
+.fdd-check{width:16px;height:16px;display:inline-flex;color:var(--blue)}
+.fdd-check svg{width:16px;height:16px}
+.fdd-sep{font-size:.64rem;font-weight:800;color:var(--text3);text-transform:uppercase;letter-spacing:.08em;padding:8px 10px 2px}
+.fdd-reset{border:none;background:none;color:var(--blue);font-family:'Nunito',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer;padding:0 6px;height:32px}
+.fdd-reset:hover{text-decoration:underline}
+.search-summary{font-size:.76rem;font-weight:700;color:var(--text3);margin:2px 2px 4px}
+.search-summary:empty{display:none}
+.tl-section-head{font-size:.72rem;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:.1em;margin:14px 2px 2px;display:flex;align-items:center;gap:6px}
+.tl-section-head:first-child,.search-summary+.tl-section-head{margin-top:2px}
+.tl-section-head span{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:0 7px;font-size:.66rem;color:var(--text3);letter-spacing:0}
+.search-hit{font-size:.74rem;color:var(--text2);margin-top:4px;line-height:1.35}
+.sh-label{font-weight:800;color:var(--text3)}
+mark.hl{background:#fff1a8;color:inherit;border-radius:2px;padding:0 1px}
+@media (max-width:420px){.tab{padding:10px 11px}}
+/* Overlay-Scrollbalken (nur Maus/Trackpad, siehe attachOverlayScroll) */
+.os-host{scrollbar-width:none}
+.os-host::-webkit-scrollbar{display:none}
+.os-thumb{position:fixed;z-index:40;display:none;background:rgba(26,26,46,0.38);border-radius:6px;opacity:0;pointer-events:none;transition:opacity .3s,background .15s,width .15s,height .15s}
+.os-v{width:6px}
+.os-h{height:6px}
+.os-thumb.vis{opacity:1;pointer-events:auto;transition:opacity .12s,background .15s,width .15s,height .15s}
+.os-v:hover,.os-v.drag{width:9px;background:rgba(26,26,46,0.55)}
+.os-h:hover,.os-h.drag{height:9px;background:rgba(26,26,46,0.55)}
+/* Randlos bis in die Ecken (viewport-fit=cover): Hintergründe von Header und
+   Tabs laufen unter Statusleiste, Notch und Home-Leiste, die Inhalte bleiben
+   mit den Safe-Area-Abständen davon frei. */
+header{padding:var(--sat) var(--padR) 0 var(--padL)}
+.tabs{padding-left:var(--padL);padding-right:var(--padR)}
+.toolbar{padding-left:var(--padL);padding-right:var(--padR)}
+body{padding-bottom:calc(20px + var(--sab))}
+.toast{bottom:calc(20px + var(--sab))}
+.modal-overlay{padding-top:calc(16px + var(--sat));padding-bottom:calc(40px + var(--sab))}
+.nav-picker{padding-bottom:max(28px,calc(12px + var(--sab)))}
+#lockScreen{padding:max(24px,var(--sat)) max(24px,var(--sar)) max(24px,var(--sab)) max(24px,var(--sal))}
 </style>
 </head>
 <body>
@@ -927,12 +994,13 @@ textarea{resize:vertical;min-height:64px}
             <div class="ham-item ham-item-out" role="menuitem" data-action="signOut">Abmelden</div>
           </div>
         </div>
+        <!-- Suche: öffnet „Alle Termine“ mit dem Suchfeld -->
+        <button type="button" class="hbtn hbtn-icon" data-action="openSearch" id="searchBtn" aria-label="Termine suchen" title="Suchen (/)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
         <!-- Weitere Ansichten -->
         <div style="position:relative">
           <button type="button" class="hbtn" data-action="toggleHamburger" id="hamburgerBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Weitere Ansichten" style="position:relative">☰<span class="invite-badge" id="inviteBadgeBtn" style="display:none">0</span></button>
           <div id="hamburgerMenu" class="hmenu" role="menu" style="display:none">
             <div class="ham-item ham-nav" role="menuitem" data-action="openMenuView" data-tab="todos">To-dos<span class="ham-count" id="todoCountMenu"></span></div>
-            <div class="ham-item ham-nav" role="menuitem" data-action="openMenuView" data-tab="overview">Alle Termine</div>
             <div class="ham-item ham-nav ham-item-invites" role="menuitem" data-action="openMenuView" data-tab="invites">Einladungen<span class="invite-badge-inline" id="inviteBadgeMenu" style="display:none">0</span></div>
             <div class="ham-item ham-nav" role="menuitem" data-action="openMenuView" data-tab="kosten" data-feature="kosten">Kosten</div>
             <div class="ham-item ham-item-new" role="menuitem" data-action="openExpenseModal" data-feature="kosten">+ Ausgabe</div>
@@ -945,37 +1013,12 @@ textarea{resize:vertical;min-height:64px}
   <div class="tabs">
     <div class="tab active" data-action="switchTab" data-tab="aktuell">Aktuell</div>
     <div class="tab" data-action="switchTab" data-tab="calendar">Kalender</div>
+    <div class="tab" data-action="switchTab" data-tab="overview">Alle Termine</div>
     <!-- zeigt die über ☰ geöffnete Ansicht an -->
     <div class="tab tab-extra active" id="tabExtra" style="display:none"></div>
     <button type="button" class="tab-new" data-action="openNewModal" title="Neuen Termin anlegen"><span class="tn-plus">+</span><span class="tn-long">Neuer Termin</span><span class="tn-short">Termin</span></button>
   </div>
 
-  <div id="filterToolbar" style="display:none">
-  <div class="toolbar">
-    <div class="filter-row" id="timeFilterRow" style="display:none">
-      <span class="filter-group-label">Zeitraum</span>
-      <div class="filter-chip active" data-filter="time:all" data-action="toggleTimeFilter">Alle</div>
-      <div class="filter-chip" data-filter="time:upcoming" data-action="toggleTimeFilter">Anstehend</div>
-      <div class="filter-chip" data-filter="time:past" data-action="toggleTimeFilter">Vergangen</div>
-    </div>
-    <div class="filter-row">
-      <span class="filter-group-label">Status</span>
-      <div class="filter-chip active" data-filter="status:all" data-action="toggleFilter">Alle</div>
-      <div class="filter-chip fc-blocker" data-filter="status:r-blocker" data-action="toggleFilter">Blocker</div>
-      <div class="filter-chip fc-ausstehend" data-filter="status:r-ausstehend" data-action="toggleFilter">Ausstehend</div>
-      <div class="filter-chip fc-zugesagt" data-filter="status:r-zugesagt" data-action="toggleFilter">Zugesagt</div>
-      <div class="filter-chip fc-abgesagt" data-filter="status:r-abgesagt" data-action="toggleFilter">Abgesagt</div>
-      <div class="filter-chip fc-teilweise" data-filter="status:b-teilweise" data-action="toggleFilter">Teilweise gebucht</div>
-      <div class="filter-chip fc-final" data-filter="status:b-final" data-action="toggleFilter">Final</div>
-    </div>
-    <div class="filter-row">
-      <span class="filter-group-label">Wer</span>
-      <div class="filter-chip ow-gemeinsam" data-filter="owner:gemeinsam" data-action="toggleFilter">Gemeinsam</div>
-      <div class="filter-chip ow-toja" data-filter="owner:toja" data-action="toggleFilter">Toja</div>
-      <div class="filter-chip ow-johann" data-filter="owner:johann" data-action="toggleFilter">Johann</div>
-    </div>
-  </div>
-  </div>
   <div class="sync-warning" id="syncWarning">Nicht mit dem Server verbunden — Änderungen sind möglicherweise nicht bei allen sichtbar.</div>
 
 
@@ -990,6 +1033,7 @@ textarea{resize:vertical;min-height:64px}
 
   <!-- TODOS VIEW -->
   <div class="view" id="view-todos">
+    <div class="list-tools"><div class="fdd-row" id="todosFilters"></div></div>
     <div id="todosFeed" style="padding:4px 0"></div>
   </div>
 
@@ -1007,6 +1051,14 @@ textarea{resize:vertical;min-height:64px}
 
   <!-- OVERVIEW -->
   <div class="view" id="view-overview">
+    <div class="list-tools">
+      <div class="search-field">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="searchInput" placeholder="Suchen: Ort, Person, Anlass …" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Termine durchsuchen">
+        <button type="button" class="search-clear" data-action="clearSearch" aria-label="Suche leeren" style="display:none">×</button>
+      </div>
+      <div class="fdd-row" id="overviewFilters"></div>
+    </div>
     <div class="event-list" id="eventList"></div>
   </div>
 
