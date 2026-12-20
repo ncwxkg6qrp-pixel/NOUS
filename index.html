@@ -731,26 +731,51 @@ textarea{resize:vertical;min-height:64px}
 .rsvp-item-meta{font-size:0.72rem;color:var(--text2);margin-top:1px}
 .rsvp-item-due{font-size:0.74rem;font-weight:800;flex-shrink:0;text-align:right}
 
-/* ── OFFENE PUNKTE ── */
+/* ── OFFENE PUNKTE: eine Karte je Termin, eine Zeile je Punkt ── */
 .op-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:2px 0 14px}
 .op-scope .seg-btn{padding:6px 16px}
 .op-summary{font-size:0.76rem;font-weight:700;color:var(--text3)}
 .op-sec-count{font-size:0.66rem;font-weight:800;color:var(--text3);background:var(--surface2);border-radius:9px;padding:1px 7px;letter-spacing:0}
-.op-item .op-ico{width:28px;height:28px;border-radius:8px;background:var(--surface2);color:var(--text2);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.op-item .op-ico svg{width:15px;height:15px}
-.op-item[data-kind="invite"] .op-ico{background:var(--blue-soft);color:var(--blue)}
-.op-item.from-toja .op-ico{background:var(--toja-soft);color:var(--toja-color)}
-.op-item.from-johann .op-ico{background:var(--johann-soft);color:var(--johann-color)}
-.op-label{font-size:0.62rem;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:var(--text3);margin-bottom:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.op-item.from-toja{border-left-color:var(--toja-color)}
-.op-item.from-johann{border-left-color:var(--johann-color)}
-.op-item.from-toja .op-label{color:var(--toja-color)}
-.op-item.from-johann .op-label{color:var(--johann-color)}
-.op-item[data-kind="todo"] .rsvp-item-title{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.op-due-date{font-size:0.68rem;font-weight:600;color:var(--text3)}
-.rsvp-act.op-done{border-color:#a9d8b0;background:#f1faf2;color:#107c10}
-.op-item .invite-conflict{margin-bottom:0}
 .op-title-badge{margin-left:0}
+.op-cards{display:flex;flex-direction:column;gap:10px}
+.op-card{background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--blue3);border-radius:var(--radius);overflow:hidden}
+.op-card.rsvp-soon{border-left-color:#e0a400}
+.op-card.rsvp-urgent{border-left-color:var(--red)}
+.op-card.from-toja{border-left-color:var(--toja-color)}
+.op-card.from-johann{border-left-color:var(--johann-color)}
+.op-card:has(.dp-active){outline:2px solid var(--blue);outline-offset:-1px}
+.op-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:11px 14px 9px;cursor:pointer}
+.op-card-titles{min-width:0}
+.op-card-title{font-size:0.92rem;font-weight:800;color:var(--text)}
+.op-card-meta{font-size:0.72rem;color:var(--text3);margin-top:1px}
+.op-card-when{font-size:0.74rem;font-weight:800;color:var(--text2);white-space:nowrap;padding-top:2px}
+.op-rows{border-top:1px solid var(--border)}
+.op-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:9px 14px}
+.op-row+.op-row{border-top:1px solid var(--surface2)}
+.op-row .op-ico{width:26px;height:26px;border-radius:7px;background:var(--surface2);color:var(--text2);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.op-row .op-ico svg{width:14px;height:14px}
+.op-row .op-ico.op-ok{background:#eaf6ec;color:#107c10}
+.op-card.from-toja .op-row[data-kind="invite"] .op-ico{background:var(--toja-soft);color:var(--toja-color)}
+.op-card.from-johann .op-row[data-kind="invite"] .op-ico{background:var(--johann-soft);color:var(--johann-color)}
+.op-row .rsvp-cb{margin:0 1px}
+.op-row-body{flex:1;min-width:140px}
+.op-row-text{font-size:0.84rem;font-weight:700;color:var(--text)}
+.op-row-sub{font-size:0.72rem;color:var(--text2);margin-top:1px}
+.op-row-ok .op-row-text{color:var(--text2);font-weight:600}
+.op-row-ok .op-row-sub{color:#107c10;font-weight:700}
+.op-row-ok .op-row-body{display:flex;align-items:baseline;gap:8px}
+.op-row-ok .op-row-sub{margin-top:0}
+.op-who{font-size:0.62rem;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;color:var(--text3);margin-left:4px}
+.op-row-due{font-size:0.72rem;font-weight:800;text-align:right;white-space:nowrap}
+.op-row-due span{display:block;font-size:0.66rem;font-weight:600;color:var(--text3)}
+.op-row-acts{display:flex;gap:6px;margin-left:auto}
+.op-row-acts .rsvp-act{flex:0 0 auto;min-height:32px;padding:0 12px;font-size:0.76rem}
+.rsvp-act.op-done{border-color:#a9d8b0;background:#f1faf2;color:#107c10}
+.op-row .invite-conflict{flex-basis:100%;margin:0}
+@media (max-width:560px){
+  .op-row-acts{flex-basis:100%;padding-left:36px}
+  .op-row-acts .rsvp-act{flex:1}
+}
 
 /* ── HEUTE: Tageskarte ── */
 .day-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;cursor:pointer;border-left:4px solid var(--green)}
