@@ -3122,7 +3122,7 @@ function renderCal(){
 // ── JAHRESKALENDER ─────────────────────────────────────────────────────
 // Klassischer Jahresplaner: die Monate als Spalten, eine Zeile je Tag
 // (1.–31.). Auf dem iPhone stehen zwei Monate nebeneinander; Monate werden
-// waagerecht, Tage senkrecht gescrollt. Jede Zelle nennt Datum und Wochentag,
+// waagerecht, Tage senkrecht gescrollt. Jede Zeile nennt den Wochentag,
 // montags steht die Kalenderwoche. Termine laufen in festen Spuren, damit
 // ein mehrtägiger Termin über die Tage hinweg an derselben Stelle bleibt.
 // Tage, die man abgesagt hat (Termin oder alle Sub-Events des Tages),
@@ -3262,7 +3262,7 @@ function renderYearCal(){
       const cls=['yc-cell',wdi>=5?'we':'',hol?'hol':'',ds===today?'today':'',selCalDay===ds?'sel':''].filter(Boolean).join(' ');
       html+=`<div class="${cls}" data-action="showCalDay" data-day="${ds}" style="padding-left:${padL}px">
         ${bars}
-        <div class="yc-cell-head"><span class="yc-num">${d}</span><span class="yc-wd">${DAYS[wdi]}</span>${hol?`<span class="yc-hol" title="${esc(hol.name)}">${esc(hol.name)}</span>`:''}${more?`<span class="yc-more" title="${more} weitere">+${more}</span>`:''}${wdi===0?`<span class="yc-kw">KW ${isoWeek(dt)}</span>`:''}</div>
+        <div class="yc-cell-head"><span class="yc-wd">${DAYS[wdi]}</span>${hol?`<span class="yc-hol" title="${esc(hol.name)}">${esc(hol.name)}</span>`:''}${more?`<span class="yc-more" title="${more} weitere">+${more}</span>`:''}${wdi===0?`<span class="yc-kw">KW ${isoWeek(dt)}</span>`:''}</div>
         ${shown.join('')}
       </div>`;
     }
