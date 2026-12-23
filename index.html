@@ -830,6 +830,9 @@ textarea{resize:vertical;min-height:64px}
 .yc-cell.sel{background:var(--blue-soft)}
 .yc-cell.none{background:repeating-linear-gradient(135deg,var(--surface2) 0 6px,var(--surface3) 6px 12px);cursor:default}
 .yc-cell-head{display:flex;align-items:center;gap:4px;font-size:0.6rem;font-weight:700;color:var(--text3);line-height:1.1;min-width:0}
+/* line-height wie die übrige Kopfzeile, damit die Zeilen darunter Platz behalten */
+.yc-num{min-width:14px;flex-shrink:0;font-size:0.72rem;font-weight:800;line-height:10.5px;color:var(--text);font-variant-numeric:tabular-nums}
+.yc-cell.today .yc-num{color:var(--blue)}
 .yc-wd{width:16px;flex-shrink:0}
 .yc-cell.we .yc-wd{color:var(--text2)}
 .yc-kw{margin-left:auto;font-size:0.56rem;font-weight:800;color:var(--blue2);background:var(--blue-soft);border-radius:3px;padding:0 3px;flex-shrink:0}
